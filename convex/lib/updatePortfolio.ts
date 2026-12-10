@@ -174,7 +174,7 @@ export async function capturePortfolio(ctx: Ctx, owner: Id<'profiles'>, groups: 
           activities: context.activities.filter((a) => a.positionId === position?._id),
         };
       } else if (group.kind === 'portfolioPurchase') {
-        const position = assertOwner(await ctx.db.get(group.value.positionId), owner);
+        const position = assertOwner(await ctx.db.get('portfolioPositions', group.value.positionId), owner);
         key = position.key;
         before = {
           position,
@@ -219,7 +219,7 @@ export async function applyPortfolio(
         ? existing._id
         : await ctx.db.insert('portfolioPositions', { ...value, ownerId: owner });
       if (existing)
-        await ctx.db.patch(positionId, {
+        await ctx.db.patch('portfolioPositions', positionId, {
           name: value.name,
           account: value.account,
           retirement: value.retirement,
@@ -238,7 +238,7 @@ export async function applyPortfolio(
         source: value.source,
         evidence: value.evidence,
       });
-      const inserted = await ctx.db.get(id);
+      const inserted = await ctx.db.get('portfolioSnapshots', id);
       if (!inserted) throw new Error('Inserted snapshot is missing.');
       const beforePosition = existing
         ? {
@@ -269,7 +269,7 @@ export async function applyPortfolio(
       });
     } else if (group.kind === 'portfolioPurchase') {
       const value = group.value;
-      assertOwner(await ctx.db.get(value.positionId), owner);
+      assertOwner(await ctx.db.get('portfolioPositions', value.positionId), owner);
       validatePurchase(value);
       const same = await ctx.db
         .query('portfolioActivities')
@@ -300,21 +300,21 @@ export async function applyPortfolio(
         ownerId: owner,
         status: matchingReference ? 'linked' : 'accepted',
       });
-      const inserted = await ctx.db.get(id);
+      const inserted = await ctx.db.get('portfolioActivities', id);
       if (!inserted) throw new Error('Inserted purchase is missing.');
       receipts.push({ table: 'portfolioActivities', id, revision: await revision(inserted) });
     } else if (group.kind === 'portfolioAllocation') {
       const value = group.value;
       validateAllocation(value);
       const id = await ctx.db.insert('portfolioAllocations', { ...value, ownerId: owner });
-      const inserted = await ctx.db.get(id);
+      const inserted = await ctx.db.get('portfolioAllocations', id);
       if (!inserted) throw new Error('Inserted allocation is missing.');
       receipts.push({ table: 'portfolioAllocations', id, revision: await revision(inserted) });
     } else if (group.kind === 'portfolioPrice') {
       const value = group.value;
       validatePrice(value);
       const id = await ctx.db.insert('portfolioPrices', { ...value, ownerId: owner });
-      const inserted = await ctx.db.get(id);
+      const inserted = await ctx.db.get('portfolioPrices', id);
       if (!inserted) throw new Error('Inserted price is missing.');
       receipts.push({ table: 'portfolioPrices', id, revision: await revision(inserted) });
     } else {
@@ -327,8 +327,8 @@ export async function applyPortfolio(
         )
         .unique();
       const id = existing ? existing._id : await ctx.db.insert('portfolioFxRates', { ...value, ownerId: owner });
-      if (existing) await ctx.db.patch(id, value);
-      const inserted = await ctx.db.get(id);
+      if (existing) await ctx.db.patch('portfolioFxRates', id, value);
+      const inserted = await ctx.db.get('portfolioFxRates', id);
       if (!inserted) throw new Error('Rate is missing.');
       receipts.push({
         table: 'portfolioFxRates',
@@ -353,7 +353,7 @@ export async function undoPortfolio(ctx: MutationCtx, owner: Id<'profiles'>, rec
   for (const receipt of receipts) {
     const id = ctx.db.normalizeId(receipt.table, receipt.id);
     if (!id) throw new ConvexError('Invalid portfolio receipt.');
-    const document = assertOwner(await ctx.db.get(id), owner);
+    const document = assertOwner(await ctx.db.get(receipt.table, id), owner);
     if ((await revision(document)) !== receipt.revision)
       throw new ConvexError('Portfolio evidence has changed since apply. Undo cannot replace newer decisions.');
   }
@@ -362,15 +362,15 @@ export async function undoPortfolio(ctx: MutationCtx, owner: Id<'profiles'>, rec
     if (!id) throw new ConvexError('Invalid portfolio receipt.');
     if (receipt.beforeRate) {
       const { id: rateId, ...fields } = receipt.beforeRate;
-      await ctx.db.patch(rateId, fields);
-    } else await ctx.db.delete(id);
+      await ctx.db.patch('portfolioFxRates', rateId, fields);
+    } else await ctx.db.delete(receipt.table, id);
     if (receipt.beforePosition) {
       const { id: positionId, ...fields } = receipt.beforePosition;
-      assertOwner(await ctx.db.get(positionId), owner);
-      await ctx.db.patch(positionId, fields);
+      assertOwner(await ctx.db.get('portfolioPositions', positionId), owner);
+      await ctx.db.patch('portfolioPositions', positionId, fields);
     }
     if (receipt.createdPositionId) {
-      const position = assertOwner(await ctx.db.get(receipt.createdPositionId), owner);
+      const position = assertOwner(await ctx.db.get('portfolioPositions', receipt.createdPositionId), owner);
       const snapshots = await ctx.db
         .query('portfolioSnapshots')
         .withIndex('by_positionId_and_snapshotDate', (q) => q.eq('positionId', position._id))
@@ -381,7 +381,7 @@ export async function undoPortfolio(ctx: MutationCtx, owner: Id<'profiles'>, rec
         .take(1);
       if (snapshots.length || activities.length)
         throw new ConvexError('New position has later dependent evidence. Undo would remove that context.');
-      await ctx.db.delete(position._id);
+      await ctx.db.delete('portfolioPositions', position._id);
     }
   }
 }

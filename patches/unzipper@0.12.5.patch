@@ -1,0 +1,20 @@
+diff --git a/lib/Open/index.js b/lib/Open/index.js
+index 76727bddbc80d2133dfec5eb233ecf638e3c0b6f..122816ffd43dd3b86a2c8fd6f75d47c46aa49495 100644
+--- a/lib/Open/index.js
++++ b/lib/Open/index.js
+@@ -94,8 +94,13 @@ module.exports = {
+     return directory(source, options);
+   },
+   s3_v3: function (client, params, options) {
+-    //@ts-ignore
+-    const { GetObjectCommand, HeadObjectCommand } = require('@aws-sdk/client-s3');
++    let commands;
++    try {
++      commands = require('@aws-sdk/client-s3');
++    } catch (error) {
++      throw new Error('unzipper.Open.s3_v3 requires @aws-sdk/client-s3', { cause: error });
++    }
++    const { GetObjectCommand, HeadObjectCommand } = commands;
+     const source = {
+       size: async () => {
+         const head = await client.send(

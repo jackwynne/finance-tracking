@@ -9,12 +9,19 @@ import {
 } from '@tabler/icons-react';
 import { createFileRoute } from '@tanstack/react-router';
 import {
-  functionalUpdate,
+  columnFilteringFeature,
+  columnSizingFeature,
+  columnVisibilityFeature,
+  createFilteredRowModel,
+  createSortedRowModel,
   flexRender,
-  getCoreRowModel,
-  getFilteredRowModel,
-  getSortedRowModel,
-  useReactTable,
+  functionalUpdate,
+  globalFilteringFeature,
+  rowSortingFeature,
+  sortFn_alphanumeric,
+  sortFn_text,
+  tableFeatures,
+  useTable,
 } from '@tanstack/react-table';
 import type { ColumnDef, SortingState } from '@tanstack/react-table';
 import { useMutation, useQuery } from 'convex/react';
@@ -45,6 +52,16 @@ import { api } from '../../../convex/_generated/api';
 type CounterpartySort = 'name' | 'aliases' | 'defaultCategory' | 'transactionCount' | 'moneyOutMinor';
 
 const counterpartySortSchema = z.enum(['name', 'aliases', 'defaultCategory', 'transactionCount', 'moneyOutMinor']);
+const counterpartyTableFeatures = tableFeatures({
+  columnFilteringFeature,
+  columnSizingFeature,
+  columnVisibilityFeature,
+  globalFilteringFeature,
+  rowSortingFeature,
+  filteredRowModel: createFilteredRowModel(),
+  sortedRowModel: createSortedRowModel(),
+  sortFns: { alphanumeric: sortFn_alphanumeric, text: sortFn_text },
+});
 
 export const Route = createFileRoute('/_authenticated/counterparties')({
   validateSearch: z.object({
@@ -107,7 +124,7 @@ function Counterparties({
     () => new Map(flatCategories.map((category) => [category._id, `${category.groupName} · ${category.name}`])),
     [flatCategories],
   );
-  const columns = useMemo<Array<ColumnDef<Counterparty>>>(
+  const columns = useMemo<Array<ColumnDef<typeof counterpartyTableFeatures, Counterparty>>>(
     () => [
       {
         accessorKey: 'name',
@@ -170,13 +187,13 @@ function Counterparties({
         header: 'Money out',
         size: 150,
         minSize: 130,
-        sortingFn: (rowA, rowB, columnId) => {
+        sortFn: (rowA, rowB) => {
           const firstCurrency = rowA.original.totalsByCurrency.map((total) => total.currency).join(',');
           const secondCurrency = rowB.original.totalsByCurrency.map((total) => total.currency).join(',');
           if (firstCurrency !== secondCurrency) return firstCurrency.localeCompare(secondCurrency);
           if (rowA.original.totalsByCurrency.length > 1) return rowA.original.name.localeCompare(rowB.original.name);
-          const first = rowA.getValue<bigint>(columnId);
-          const second = rowB.getValue<bigint>(columnId);
+          const first = rowA.original.moneyOutMinor;
+          const second = rowB.original.moneyOutMinor;
           return first === second ? 0 : first > second ? 1 : -1;
         },
         cell: ({ row }) => (
@@ -192,7 +209,8 @@ function Counterparties({
     ],
     [categoryLabels, flatCategories, update],
   );
-  const table = useReactTable({
+  const table = useTable({
+    features: counterpartyTableFeatures,
     data: counterparties ?? [],
     columns,
     state: { globalFilter: query, sorting },
@@ -225,9 +243,6 @@ function Counterparties({
         .toLocaleLowerCase();
       return searchable.includes(String(filterValue).trim().toLocaleLowerCase());
     },
-    getCoreRowModel: getCoreRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-    getSortedRowModel: getSortedRowModel(),
   });
 
   const exportClassifications = () => {

@@ -7,8 +7,9 @@ A query function that takes two arguments looks like:
 
 ```ts
 // convex/myFunctions.ts
-import { query } from './_generated/server';
 import { v } from 'convex/values';
+
+import { query } from './_generated/server';
 
 export const myQueryFunction = query({
   // Validators for arguments.
@@ -45,9 +46,10 @@ const data = useQuery(api.myFunctions.myQueryFunction, {
 A mutation function looks like:
 
 ```ts
+import { v } from 'convex/values';
+
 // convex/myFunctions.ts
 import { mutation } from './_generated/server';
-import { v } from 'convex/values';
 
 export const myMutationFunction = mutation({
   // Validators for arguments.

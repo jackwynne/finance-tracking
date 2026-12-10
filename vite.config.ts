@@ -3,7 +3,6 @@ import viteReact from '@vitejs/plugin-react';
 import * as dotenv from 'dotenv';
 import { nitro } from 'nitro/vite';
 import { defineConfig } from 'vite';
-import tsConfigPaths from 'vite-tsconfig-paths';
 
 // Load .env.local (TanStack Start/Vite convention)
 dotenv.config({ path: '.env.local', quiet: true });
@@ -15,12 +14,19 @@ export default defineConfig({
     port: 3010,
     strictPort: true,
   },
-  plugins: [
-    tsConfigPaths({
-      projects: ['./tsconfig.json'],
-    }),
-    tanstackStart(),
-    nitro(),
-    viteReact(),
-  ],
+  resolve: { tsconfigPaths: true },
+  plugins: [tanstackStart(), nitro(), viteReact()],
+  environments: {
+    client: {
+      build: {
+        rolldownOptions: {
+          output: {
+            codeSplitting: {
+              groups: [{ name: 'validation', test: /[\\/]node_modules[\\/]zod[\\/]/ }],
+            },
+          },
+        },
+      },
+    },
+  },
 });

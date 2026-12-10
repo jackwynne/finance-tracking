@@ -12,7 +12,7 @@ export const preferences = mutation({
     } catch {
       throw new ConvexError('Choose a valid reporting timezone.');
     }
-    await ctx.db.patch(profile._id, { baseCurrency: args.currency, timezone: args.timezone });
+    await ctx.db.patch('profiles', profile._id, { baseCurrency: args.currency, timezone: args.timezone });
   },
 });
 

@@ -36,7 +36,7 @@ export const savePosition = mutation({
     const id = existing ? existing._id : await ctx.db.insert('portfolioPositions', { ...args, ownerId: profile._id });
     if (existing) {
       validatePositionIdentity(existing, args);
-      await ctx.db.patch(id, {
+      await ctx.db.patch('portfolioPositions', id, {
         name: args.name,
         account: args.account,
         retirement: args.retirement,
@@ -79,7 +79,7 @@ export const saveRate = mutation({
       )
       .unique();
     if (existing) {
-      await ctx.db.patch(existing._id, args);
+      await ctx.db.patch('portfolioFxRates', existing._id, args);
       return existing._id;
     }
     return ctx.db.insert('portfolioFxRates', { ...args, ownerId: p._id });
@@ -105,7 +105,7 @@ export const proposePurchase = mutation({
   },
   handler: async (ctx, args) => {
     const p = await requireProfile(ctx);
-    const position = assertOwner(await ctx.db.get(args.positionId), p._id);
+    const position = assertOwner(await ctx.db.get('portfolioPositions', args.positionId), p._id);
     validatePurchase(args);
     const occurrence = await ctx.db
       .query('portfolioActivities')
@@ -145,8 +145,8 @@ export const resolvePurchase = mutation({
   },
   handler: async (ctx, args) => {
     const p = await requireProfile(ctx);
-    assertOwner(await ctx.db.get(args.id), p._id);
-    await ctx.db.patch(args.id, { status: args.status });
+    assertOwner(await ctx.db.get('portfolioActivities', args.id), p._id);
+    await ctx.db.patch('portfolioActivities', args.id, { status: args.status });
   },
 });
 export const getExposure = query({

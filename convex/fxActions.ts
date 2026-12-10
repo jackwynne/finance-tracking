@@ -23,8 +23,8 @@ export const storeRates = internalMutation({
       if (existing.length > 100) throw new ConvexError('Too many duplicate rates for this date.');
       const first = existing[0];
       if (existing.length > 0) {
-        await ctx.db.patch(first._id, rate);
-        for (const duplicate of existing.slice(1)) await ctx.db.delete(duplicate._id);
+        await ctx.db.patch('portfolioFxRates', first._id, rate);
+        for (const duplicate of existing.slice(1)) await ctx.db.delete('portfolioFxRates', duplicate._id);
       } else await ctx.db.insert('portfolioFxRates', { ...rate, ownerId: args.ownerId });
     }
     return args.rates.length;
