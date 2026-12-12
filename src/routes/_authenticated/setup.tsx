@@ -257,10 +257,13 @@ function SetupPage() {
               . Enable a personal developer-mode connection only when supported by your ChatGPT account.
             </p>
             <p>
-              Configure WorkOS Connect for the Koru MCP resource, then enable access in AI updates to bind your existing
-              Koru profile. Add the endpoint in ChatGPT and start with reads and proposals. Review and authorize the
-              exact changes in Koru before connected apply or undo. Your bank credentials are never part of this
-              connection.
+              Open{' '}
+              <a href="/updates?section=connections" className="text-primary underline">
+                AI updates → Connections
+              </a>{' '}
+              to enable access and copy the server URL and client ID. Add Koru in ChatGPT and start with reads and
+              proposals. Review and authorize the exact changes in Koru before connected apply or undo. Your bank
+              credentials are never part of this connection.
             </p>
             <a
               className="text-primary underline"
@@ -283,8 +286,9 @@ function SetupPage() {
                 Set secrets in the Convex deployment, not browser variables. Akahu needs AKAHU_APP_TOKEN,
                 AKAHU_USER_TOKEN and AKAHU_OWNER_TOKEN_IDENTIFIER from your existing profile. Configure
                 MCP_AUTHORIZATION_SERVER_URL as the AuthKit HTTPS origin without a trailing slash and MCP_RESOURCE_URL
-                as the exact HTTPS Convex site endpoint ending in /mcp. Use the existing WorkOS users, that resource
-                audience and the koru.read, koru.propose and optional koru.apply scopes.
+                as the exact HTTPS Convex site endpoint ending in /mcp. Set MCP_CLIENT_ID to the public WorkOS Connect
+                client ID. Use the existing WorkOS users, that resource audience and the koru.read, koru.propose and
+                optional koru.apply scopes.
               </p>
               <p>
                 README.md has the exact configuration and plugin command. Enable connections in AI updates after server

@@ -225,7 +225,7 @@ export function challenge(error = 'invalid_token') {
 }
 export async function verifyMcpToken(
   token: string,
-  config: { issuer: string; resource: string },
+  config: { issuer: string; resource: string; clientId: string },
   keySet = createRemoteJWKSet(new URL(`${config.issuer}/oauth2/jwks`)),
 ) {
   const { payload } = await jwtVerify(token, keySet, {
@@ -234,7 +234,9 @@ export async function verifyMcpToken(
     algorithms: ['RS256'],
     requiredClaims: ['exp', 'sub', 'iss', 'aud'],
   });
-  const claims = z.object({ sub: z.string().min(1), scope: z.string() }).parse(payload);
+  const claims = z
+    .object({ sub: z.string().min(1), client_id: z.literal(config.clientId), scope: z.string() })
+    .parse(payload);
   return {
     tokenIdentifier: `${config.issuer}|${claims.sub}`,
     scopes: new Set(claims.scope.split(' ').filter(Boolean)),

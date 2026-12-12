@@ -376,6 +376,30 @@ function BankDuplicate({ row }: { row: Doc<'akahuEvidence'> & { candidates: Arra
   );
 }
 
+function ConnectionValue({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3 border-b py-3">
+      <div className="min-w-0">
+        <p className="text-sm font-medium">{label}</p>
+        <p className="mt-1 select-all break-all font-mono text-xs">{value}</p>
+      </div>
+      <Button
+        variant="outline"
+        size="sm"
+        aria-label={'Copy ' + label}
+        onClick={() =>
+          void navigator.clipboard.writeText(value).then(
+            () => toast.success(label + ' copied.'),
+            () => toast.error('Select the value and copy it manually.'),
+          )
+        }
+      >
+        Copy
+      </Button>
+    </div>
+  );
+}
+
 function ChatGPTConnection() {
   const status = useQuery(api.mcpConnections.status, {});
   const enable = useMutation(api.mcpConnections.enable);
@@ -396,9 +420,7 @@ function ChatGPTConnection() {
     <Card>
       <CardHeader>
         <CardTitle>Connected ChatGPT</CardTitle>
-        <CardDescription>
-          Enable your personal MCP connection after server OAuth setup. File review works without it.
-        </CardDescription>
+        <CardDescription>Connect ChatGPT to your Koru profile to read records and draft changes.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {status === undefined ? (
@@ -417,13 +439,16 @@ function ChatGPTConnection() {
                 .
               </p>
             )}
-            {status.resourceUrl && (
-              <div className="rounded-lg border p-3">
-                <p className="text-sm font-medium">MCP connection URL</p>
-                <p className="mt-1 break-all font-mono text-xs">{status.resourceUrl}</p>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  Add this URL in ChatGPT's connector settings and authorize with your own Koru identity. Never paste a
-                  bank token into ChatGPT.
+            {status.resourceUrl && status.clientId && (
+              <div className="text-sm">
+                <p>
+                  Enable access here, then add Koru in ChatGPT’s developer settings. Choose OAuth with a predefined
+                  client and leave the client secret blank.
+                </p>
+                <ConnectionValue label="MCP server URL" value={status.resourceUrl} />
+                <ConnectionValue label="OAuth client ID" value={status.clientId} />
+                <p className="mt-3 text-muted-foreground">
+                  Sign in with the same Koru account and review the permissions. You can revoke access here at any time.
                 </p>
               </div>
             )}

@@ -87,13 +87,12 @@ Disconnect in Koru to stop its jobs. Revoke the user token or bank consent in Ak
 
 The `/mcp` endpoint uses standard Streamable HTTP and WorkOS Connect OAuth. It offers Koru reads and proposals, plus separately granted, app-approved apply and undo. It contains no payment, withdrawal or brokerage trading tools.
 
-1. Configure a [WorkOS Connect resource](https://workos.com/docs/connect) for the existing WorkOS application/users. Use the exact HTTP action endpoint `https://YOUR_DEPLOYMENT.convex.site/mcp` as the audience/resource indicator. Use OAuth authorization code flow with PKCE and the ChatGPT redirect URI supplied during registration.
-2. Register scopes `koru.read`, `koru.propose` and optional `koru.apply`. Configure discovery, client registration and consent in WorkOS; do not use an AuthKit app-session token as a Connect access token.
-3. Set server `MCP_AUTHORIZATION_SERVER_URL` to the AuthKit HTTPS origin, such as `https://YOUR_DOMAIN.authkit.app`, without a trailing slash. Set `MCP_RESOURCE_URL` to the exact HTTPS `/mcp` endpoint. The `.convex.cloud` URL is not the HTTP action URL.
-4. Redeploy Convex and inspect `/.well-known/oauth-protected-resource` on the Convex site origin. Inspect `/.well-known/oauth-authorization-server` on the WorkOS issuer origin. An unauthenticated configured `/mcp` request must receive a bearer challenge.
-5. Sign in to Koru and enable read/proposal access in **AI updates → Connections**. This binds Connect's user identity to your existing profile. Enable apply separately if wanted.
-6. Add the remote endpoint in ChatGPT developer mode and authorize with the same WorkOS user. Follow the current [ChatGPT connection instructions](https://developers.openai.com/plugins/deploy/connect-chatgpt).
-7. Test `get_review_context`, paginated `list_transactions`, and a staged proposal. Review the exact preview in Koru. Connected apply requires **Authorize connected ChatGPT** for that hash; undo requires a separate current undo approval. A chat message alone cannot grant either approval.
+1. Register the HTTPS Convex site URL ending in `/mcp` as a [WorkOS resource indicator](https://workos.com/docs/authkit/mcp). Use the same WorkOS environment as the production Koru sign-in. The `.convex.cloud` database URL cannot serve MCP.
+2. Create permissions `koru.read`, `koru.propose` and `koru.apply`. Assign them to a dedicated [third-party OAuth application](https://workos.com/docs/authkit/connect/oauth) with PKCE and user consent. [WorkOS dynamic clients](https://workos.com/docs/authkit/connect/token-claims) normally receive only standard OpenID Connect scopes. Use the exact redirect URI shown by [ChatGPT](https://developers.openai.com/plugins/build/auth#redirect-url).
+3. Set three variables on the Convex server. `MCP_AUTHORIZATION_SERVER_URL` is the HTTPS AuthKit issuer without a trailing slash. `MCP_RESOURCE_URL` is the exact MCP endpoint. `MCP_CLIENT_ID` is the public client ID of the ChatGPT application, distinct from the Koru sign-in client. Keep the existing sign-in credentials unchanged.
+4. Deploy Convex. Verify that `/.well-known/oauth-protected-resource/mcp` returns the resource and issuer. Check the issuer’s `/.well-known/oauth-authorization-server` and signing keys. Requests to `/mcp` without credentials must return a 401 bearer challenge.
+5. In **AI updates → Connections**, enable read and proposal access for your own profile. Copy the endpoint and client ID. In [ChatGPT developer mode](https://developers.openai.com/plugins/deploy/connect-chatgpt), add the server using OAuth with that predefined client. Leave the secret blank for this public PKCE client. Sign in to the same Koru account and review consent.
+6. Test `get_review_context`, paginated `list_transactions` and a staged proposal. Apply and undo remain disabled until you enable them separately in Koru. Each also needs approval for the specific change.
 
 ### Personal plugin
 

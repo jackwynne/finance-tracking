@@ -24,7 +24,13 @@ import { financeErrorMessage } from '@/lib/finance-error';
 import { api } from '../../../convex/_generated/api';
 import type { Doc, Id } from '../../../convex/_generated/dataModel';
 
-export const Route = createFileRoute('/_authenticated/updates')({ component: Updates });
+export const Route = createFileRoute('/_authenticated/updates')({
+  validateSearch: (search): { section?: 'review' | 'connections' | 'sources' } => {
+    const { section } = search;
+    return section === 'review' || section === 'connections' || section === 'sources' ? { section } : {};
+  },
+  component: Updates,
+});
 
 function Updates() {
   const convex = useConvex();
@@ -43,7 +49,11 @@ function Updates() {
     'export' | 'upload' | 'apply' | 'undo' | 'approve' | 'prepareUndo' | 'approveUndo' | null
   >(null);
   const [proposal, setProposal] = useState('');
-  const [section, setSection] = useState<'add' | 'review' | 'connections' | 'sources'>('add');
+  const { section = 'add' } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  function setSection(next: 'add' | 'review' | 'connections' | 'sources') {
+    void navigate({ search: next === 'add' ? {} : { section: next }, resetScroll: false });
+  }
   const preview = useQuery(api.updates.preview, section === 'review' && activeId ? { jobId: activeId } : 'skip');
   const [scope, setScope] = useState<'all' | 'unresolved' | 'portfolio'>('portfolio');
   const [accountId, setAccountId] = useState<Id<'accounts'> | null>(null);

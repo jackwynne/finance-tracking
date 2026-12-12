@@ -9,6 +9,7 @@ import { verifyMcpToken } from './mcpServer';
 import schema from './schema';
 
 const modules = import.meta.glob('./**/*.ts');
+const clientId = 'client_chatgpt';
 const issuer = 'https://koru.authkit.app';
 const resource = 'https://some.convex.site/mcp';
 afterEach(() => {
@@ -19,6 +20,7 @@ async function fixture() {
   vi.stubEnv('WORKOS_CLIENT_ID', 'client_koru');
   vi.stubEnv('MCP_AUTHORIZATION_SERVER_URL', issuer);
   vi.stubEnv('MCP_RESOURCE_URL', resource);
+  vi.stubEnv('MCP_CLIENT_ID', clientId);
   const t = convexTest(schema, modules);
   const normal = t.withIdentity({
     issuer: 'https://api.workos.com/',
@@ -38,6 +40,7 @@ async function fixture() {
     issuer,
     subject: 'user_owner',
     tokenIdentifier: `${issuer}|user_owner`,
+    client_id: clientId,
     scope: 'koru.read koru.propose',
   });
   return { t, normal, profile, accountId, mcp };
@@ -143,6 +146,14 @@ test('unbound, cross-owner, disabled and direct public mutation MCP access is de
   await expect(mcp.query(api.updates.getContext, {})).rejects.toThrow();
   await normal.mutation(api.mcpConnections.enable, { allowApply: false });
   expect(await mcp.query(api.updates.getContext, {})).toBeTruthy();
+  const wrongClient = t.withIdentity({
+    issuer,
+    subject: 'user_owner',
+    tokenIdentifier: issuer + '|user_owner',
+    client_id: 'other',
+    scope: 'koru.read',
+  });
+  await expect(wrongClient.query(api.updates.getContext, {})).rejects.toThrow('permissions');
   await expect(
     mcp.mutation(api.finance.createAccount, { name: 'No', type: 'checking', currency: 'NZD', mask: '' }),
   ).rejects.toThrow('permissions');
@@ -151,6 +162,7 @@ test('unbound, cross-owner, disabled and direct public mutation MCP access is de
     issuer,
     subject: 'user_other',
     tokenIdentifier: `${issuer}|user_other`,
+    client_id: clientId,
     scope: 'koru.read koru.propose koru.apply',
   });
   await expect(other.query(api.updates.getContext, {})).rejects.toThrow();
@@ -229,7 +241,7 @@ test('verified OAuth JWT and the real streamable HTTP transport serve bound scop
   publicKey.kid = 'fixture';
   vi.spyOn(globalThis, 'fetch').mockImplementation(() => Promise.resolve(Response.json({ keys: [publicKey] })));
   const sign = (audience: string, expiration: string | number = '5m') =>
-    new SignJWT({ scope: 'koru.read koru.propose koru.apply' })
+    new SignJWT({ client_id: clientId, scope: 'koru.read koru.propose koru.apply' })
       .setProtectedHeader({ alg: 'RS256', kid: 'fixture' })
       .setIssuer(issuer)
       .setSubject('user_owner')
@@ -237,9 +249,12 @@ test('verified OAuth JWT and the real streamable HTTP transport serve bound scop
       .setExpirationTime(expiration)
       .sign(keys.privateKey);
   const token = await sign(resource);
-  expect((await verifyMcpToken(token, { issuer, resource })).scopes.has('koru.read')).toBe(true);
-  await expect(verifyMcpToken(await sign('https://wrong.example/mcp'), { issuer, resource })).rejects.toThrow();
-  await expect(verifyMcpToken(await sign(resource, 1), { issuer, resource })).rejects.toThrow();
+  await expect(verifyMcpToken(token, { issuer, resource, clientId: 'different_client' })).rejects.toThrow();
+  expect((await verifyMcpToken(token, { issuer, resource, clientId })).scopes.has('koru.read')).toBe(true);
+  await expect(
+    verifyMcpToken(await sign('https://wrong.example/mcp'), { issuer, resource, clientId }),
+  ).rejects.toThrow();
+  await expect(verifyMcpToken(await sign(resource, 1), { issuer, resource, clientId })).rejects.toThrow();
   const headers = {
     'Authorization': `Bearer ${token}`,
     'Content-Type': 'application/json',

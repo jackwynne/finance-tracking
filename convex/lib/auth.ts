@@ -13,8 +13,9 @@ export async function requireIdentity(ctx: DatabaseCtx, options?: { allowMcpMuta
   }
   if (
     identity.issuer === process.env.MCP_AUTHORIZATION_SERVER_URL &&
-    'scheduler' in ctx &&
-    !options?.allowMcpMutation
+    (!process.env.MCP_CLIENT_ID ||
+      identity.client_id !== process.env.MCP_CLIENT_ID ||
+      ('scheduler' in ctx && !options?.allowMcpMutation))
   ) {
     throw new ConvexError('This operation is unavailable for your ChatGPT permissions.');
   }

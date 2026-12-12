@@ -371,6 +371,7 @@ test('source text and uploaded originals are owner-scoped and references reject 
 });
 
 test('MCP direct mutations enforce scopes and app approval for apply and undo', async () => {
+  vi.stubEnv('MCP_CLIENT_ID', 'client_chatgpt');
   vi.stubEnv('MCP_AUTHORIZATION_SERVER_URL', 'https://mcp.example.test');
   try {
     const { t, owner, ids, proposal } = await fixture();
@@ -378,12 +379,14 @@ test('MCP direct mutations enforce scopes and app approval for apply and undo', 
       tokenIdentifier: 'mcp|client',
       subject: 'client',
       issuer: 'https://mcp.example.test',
+      client_id: 'client_chatgpt',
       scope: 'koru.read koru.propose koru.apply',
     });
     const readOnly = t.withIdentity({
       tokenIdentifier: 'mcp|readonly',
       subject: 'readonly',
       issuer: 'https://mcp.example.test',
+      client_id: 'client_chatgpt',
       scope: 'koru.read',
     });
     await owner.run(async (ctx) => {

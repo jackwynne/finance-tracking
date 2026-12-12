@@ -6,7 +6,8 @@ import { requireIdentity, requireProfile } from './lib/auth';
 export function mcpConfiguration() {
   const issuer = process.env.MCP_AUTHORIZATION_SERVER_URL;
   const resource = process.env.MCP_RESOURCE_URL;
-  if (!issuer || !resource) return null;
+  const clientId = process.env.MCP_CLIENT_ID;
+  if (!issuer || !resource || !clientId) return null;
   try {
     const issuerUrl = new URL(issuer);
     const resourceUrl = new URL(resource);
@@ -28,7 +29,7 @@ export function mcpConfiguration() {
       resource !== resourceUrl.href
     )
       return null;
-    return { issuer: issuerUrl.origin, resource: resourceUrl.href };
+    return { issuer: issuerUrl.origin, resource: resourceUrl.href, clientId };
   } catch {
     return null;
   }
@@ -45,9 +46,10 @@ export const status = query({
     return {
       configured: configuration !== null,
       resourceUrl: configuration?.resource ?? null,
+      clientId: configuration?.clientId ?? null,
       enabled: principal?.enabled ?? false,
       allowApply: principal?.allowApply ?? false,
-      reason: configuration ? null : 'Configure WorkOS Connect and the MCP authorization server and resource URLs.',
+      reason: configuration ? null : 'Configure the WorkOS issuer, MCP resource and ChatGPT client ID.',
     };
   },
 });
