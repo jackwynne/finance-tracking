@@ -1,3 +1,4 @@
+import { IconChartBar, IconChevronDown, IconTable } from '@tabler/icons-react';
 import type { FunctionReturnType } from 'convex/server';
 import { useState } from 'react';
 
@@ -9,6 +10,7 @@ import { decimal, decimalText, SCALE } from '../../../convex/lib/portfolioMath';
 import { exposureMoney, exposurePercent, rankedExposure, attributedExposurePercent } from './exposure-format';
 import { ExposureSourceTable } from './exposure-source-table';
 import { FinanceBarChart } from './finance-charts';
+import { EmptyState, NativeSelect } from './finance-ui';
 
 type Exposure = FunctionReturnType<typeof api.portfolio.getExposure>;
 type Dimension = Exposure['breakdowns'][number]['dimension'];
@@ -36,8 +38,8 @@ export function ExposureBreakdown({
   }
   function allocations(rows: NonNullable<typeof group>['allocations']) {
     return rows.map((row) => (
-      <details key={row.label} className="border-b py-3 last:border-b-0">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
+      <details key={row.label} className="group border-b py-2.5 last:border-b-0">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded px-1 py-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
           <div className="min-w-0 flex-1">
             <span className="font-medium">{row.label}</span>
             <span className="ml-2 text-xs text-muted-foreground underline decoration-dotted">
@@ -48,8 +50,9 @@ export function ExposureBreakdown({
             <p>{exposureMoney(row.value, currency)}</p>
             <p className="text-xs text-muted-foreground">{percentLabel(row)}</p>
           </div>
+          <IconChevronDown className="size-4 shrink-0 text-muted-foreground group-open:rotate-180" aria-hidden="true" />
         </summary>
-        <div className="mt-3 space-y-3 rounded bg-muted/40 p-3">
+        <div className="mt-2 space-y-3 rounded-lg border bg-muted/40 p-3">
           <Button
             size="sm"
             variant="outline"
@@ -94,7 +97,7 @@ export function ExposureBreakdown({
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <CardTitle>Where your assets are exposed</CardTitle>
+            <CardTitle className="text-2xl">Portfolio exposure breakdown</CardTitle>
             <CardDescription>Choose a breakdown, then open an allocation to see the funds behind it.</CardDescription>
           </div>
           <div className="flex gap-2" aria-label="Exposure view">
@@ -104,7 +107,7 @@ export function ExposureBreakdown({
               aria-pressed={view === 'bars'}
               onClick={() => setView('bars')}
             >
-              Bars
+              <IconChartBar /> Bars
             </Button>
             <Button
               variant={view === 'table' ? 'default' : 'outline'}
@@ -112,11 +115,11 @@ export function ExposureBreakdown({
               aria-pressed={view === 'table'}
               onClick={() => setView('table')}
             >
-              Table
+              <IconTable /> Table
             </Button>
           </div>
         </div>
-        <div className="mt-3 flex flex-wrap gap-2" aria-label="Exposure dimension">
+        <div className="mt-3 flex flex-wrap gap-2 border-t pt-3" aria-label="Exposure dimension">
           {exposure.breakdowns.map((entry) => (
             <Button
               key={entry.dimension}
@@ -131,24 +134,28 @@ export function ExposureBreakdown({
         </div>
         <label className="mt-3 flex flex-wrap items-center gap-2 text-sm">
           Percentage basis
-          <select
+          <NativeSelect
             aria-label="Percentage basis"
-            className="rounded border p-2"
             value={percentBasis}
             onChange={(event) => setPercentBasis(event.target.value === 'disclosed' ? 'disclosed' : 'assets')}
           >
             <option value="assets">Selected assets</option>
             <option value="disclosed">Attributed exposure</option>
-          </select>
+          </NativeSelect>
         </label>
       </CardHeader>
       {group && (
         <CardContent>
-          <p className="mb-3 text-sm text-muted-foreground">
-            {exposureMoney(group.covered, currency)} has complete{' '}
-            {dimension === 'assetClass' ? 'asset class' : dimension} coverage.{' '}
-            {exposureMoney(group.unresolved, currency)} has partial or missing coverage.
-          </p>
+          <dl className="mb-4 grid gap-3 rounded-xl border border-[#d1dccb] bg-[#e7eddf] px-4 py-3 text-[#163e34] sm:grid-cols-2">
+            <div>
+              <dt className="text-sm">Complete {dimension === 'assetClass' ? 'asset class' : dimension} coverage</dt>
+              <dd className="mt-1 font-heading text-2xl">{exposureMoney(group.covered, currency)}</dd>
+            </div>
+            <div>
+              <dt className="text-sm">Partial or missing coverage</dt>
+              <dd className="mt-1 font-heading text-2xl">{exposureMoney(group.unresolved, currency)}</dd>
+            </div>
+          </dl>
           <p className="mb-3 text-xs text-muted-foreground">
             {percentBasis === 'disclosed'
               ? 'Percentages divide by the sum of attributed amounts, including enabled assumptions. Remaining unknown exposure is excluded. Separate country, industry and asset class disclosures do not establish their intersections.'
@@ -160,7 +167,7 @@ export function ExposureBreakdown({
               verified coverage above is unchanged.
             </p>
           )}
-          {view === 'bars' && (
+          {view === 'bars' && ranked.length > 0 && (
             <FinanceBarChart
               title={`${dimension === 'assetClass' ? 'Asset class' : dimension} exposure`}
               rows={ranked.slice(0, 8).map((row) => ({
@@ -171,7 +178,18 @@ export function ExposureBreakdown({
               formatValue={(value) => exposureMoney(String(value), currency)}
             />
           )}
-          {allocations(ranked.slice(0, 8))}
+          {ranked.length > 0 ? (
+            <div className="mt-4">
+              <h3 className="font-heading text-lg">Contributing holdings</h3>
+              {allocations(ranked.slice(0, 8))}
+            </div>
+          ) : (
+            <EmptyState
+              art="review"
+              title="No disclosed allocations in this view"
+              detail="Add dated disclosures in AI updates or select a different set of holdings."
+            />
+          )}
           {ranked.length > 8 && (
             <details className="mt-4 text-sm">
               <summary className="cursor-pointer font-medium">Show {ranked.length - 8} other allocations</summary>

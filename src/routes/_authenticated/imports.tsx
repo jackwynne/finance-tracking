@@ -1,7 +1,16 @@
-import { IconChevronRight, IconDownload, IconFileUpload, IconLoader2 } from '@tabler/icons-react';
-import { createFileRoute } from '@tanstack/react-router';
+import {
+  IconCheck,
+  IconChevronRight,
+  IconDownload,
+  IconFileAnalytics,
+  IconFileTypeXls,
+  IconFileUpload,
+  IconLoader2,
+  IconShieldCheck,
+} from '@tabler/icons-react';
+import { createFileRoute, Link } from '@tanstack/react-router';
 import { useMutation, useQuery } from 'convex/react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { z } from 'zod';
 
@@ -13,7 +22,6 @@ import {
   reportingToday,
   EmptyState,
   formatMoney,
-  ImportStat,
   NativeSelect,
   nzDate,
   PageHeading,
@@ -64,6 +72,10 @@ function Imports({
   onSelectionChange: (selection: { importId?: string; accountId: string }) => void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const reviewRef = useRef<HTMLDivElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const [rollbackId, setRollbackId] = useState<Id<'imports'> | null>(null);
+  const [rollingBack, setRollingBack] = useState(false);
   const imports = useQuery(api.imports.list);
   const accounts = useQuery(api.finance.listAccounts, {});
   const generateUrl = useMutation(api.imports.generateUploadUrl);
@@ -105,91 +117,180 @@ function Imports({
   }
 
   const queue = useImportUploadQueue(upload);
+  const readyCount = imports?.filter((item) => item.status === 'ready').length ?? 0;
+
+  function reviewImport(importId: string) {
+    setRollbackId(null);
+    onSelectionChange({ importId, accountId: '' });
+    if (window.matchMedia('(max-width: 1279px)').matches) {
+      reviewRef.current?.focus({ preventScroll: true });
+      reviewRef.current?.scrollIntoView({ block: 'start' });
+    }
+  }
 
   return (
     <>
       <PageHeading
         title="Imports"
-        description="Choose one or several OFX or supported XLSX bank exports. Review the account and duplicates before committing each file. Original files stay available for audit and rollback."
-        action={
-          <>
+        description="Bring in bank statements and review each file before it changes your ledger."
+      />
+      <section
+        aria-label="Upload bank statements"
+        className="mb-7 grid min-w-0 overflow-hidden rounded-2xl border bg-[#f2f0e4] lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]"
+      >
+        <div
+          className="p-4 sm:p-6"
+          onDragOver={(event) => {
+            event.preventDefault();
+            setDragging(!queue.uploading);
+          }}
+          onDragLeave={(event) => {
+            if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget))
+              setDragging(false);
+          }}
+          onDrop={(event) => {
+            event.preventDefault();
+            setDragging(false);
+            queue.add(Array.from(event.dataTransfer.files));
+          }}
+        >
+          <div className="relative">
             <input
               ref={fileRef}
               className="hidden"
               type="file"
               multiple
               accept=".ofx,.xlsx"
+              aria-label="Bank statement files"
               onChange={(event) => {
                 queue.add(Array.from(event.target.files ?? []));
                 event.target.value = '';
               }}
             />
-            <Button onClick={() => fileRef.current?.click()} disabled={queue.uploading}>
-              {queue.uploading ? <IconLoader2 className="animate-spin" /> : <IconFileUpload />}Upload files
-            </Button>
-          </>
-        }
-      />
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              disabled={queue.uploading}
+              className={`group flex min-h-48 w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-6 text-center transition disabled:cursor-wait ${dragging ? 'border-primary bg-[#dce9d7]' : 'border-[#93ab92] bg-[#fcfaf3] hover:border-primary hover:bg-[#e9eee0]'}`}
+            >
+              <span className="grid size-11 place-items-center rounded-full bg-[#e0ebdc] text-primary">
+                {queue.uploading ? (
+                  <IconLoader2 className="size-6 animate-spin motion-reduce:animate-none" />
+                ) : (
+                  <IconFileUpload className="size-6" />
+                )}
+              </span>
+              <span className="font-heading text-2xl font-medium">
+                {queue.uploading ? 'Uploading statements' : 'Upload files'}
+              </span>
+              <span className="text-sm text-muted-foreground">Drop files here or browse. OFX and supported XLSX.</span>
+            </button>
+          </div>
+        </div>
+        <div className="flex flex-col justify-center border-t border-[#d9ddcd] bg-[#e7ecde] px-5 py-5 sm:px-7 lg:border-t-0 lg:border-l">
+          <h2 className="font-heading text-xl font-medium">Before you import</h2>
+          <ol className="mt-3 space-y-3 text-sm">
+            <li className="flex items-start gap-2">
+              <IconFileTypeXls className="mt-0.5 size-4 shrink-0 text-primary" />
+              Choose a bank export for each account.
+            </li>
+            <li className="flex items-start gap-2">
+              <IconFileAnalytics className="mt-0.5 size-4 shrink-0 text-primary" />
+              Match the account and check possible duplicates.
+            </li>
+            <li className="flex items-start gap-2">
+              <IconShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />
+              Commit the import. Koru keeps the original for rollback.
+            </li>
+          </ol>
+          <Link
+            to="/investments"
+            search={{ view: 'imports' }}
+            className="mt-4 w-fit text-sm font-semibold text-primary underline-offset-4 hover:underline"
+          >
+            Import investment CSVs on Shares <span aria-hidden="true">↗</span>
+          </Link>
+        </div>
+      </section>
       <ImportUploadQueue
         entries={queue.entries}
         uploading={queue.uploading}
-        onReview={(importId) => onSelectionChange({ importId, accountId: '' })}
+        onReview={reviewImport}
         onRetry={queue.retry}
       />
-      <div className="grid gap-6 xl:grid-cols-[340px_1fr]">
-        <Card>
-          <CardHeader>
-            <CardTitle>Import history</CardTitle>
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(15rem,0.7fr)_minmax(0,1.8fr)]">
+        <Card className="min-w-0 xl:sticky xl:top-5">
+          <CardHeader className="border-b">
+            <CardTitle className="text-xl">Import history</CardTitle>
             <CardDescription>
-              {imports?.filter((entry) => entry.status === 'ready').length ?? 0} files waiting for review. Newest first.
+              {imports === undefined
+                ? 'Loading statements…'
+                : `${imports.length} saved · ${readyCount} ready to review`}
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-2">
-            {imports?.length ? (
+          <CardContent className="max-h-[26rem] divide-y overflow-y-auto xl:max-h-[68vh]">
+            {imports === undefined ? (
+              <p role="status" className="py-4 text-sm text-muted-foreground">
+                Loading import history…
+              </p>
+            ) : imports.length ? (
               imports.map((item) => (
                 <button
                   type="button"
                   key={item._id}
-                  onClick={() => {
-                    onSelectionChange({ importId: item._id, accountId: '' });
-                  }}
-                  className={`flex w-full items-center gap-3 rounded-lg border p-3 text-left transition ${selectedId === item._id ? 'border-primary bg-primary/5' : 'hover:bg-muted/60'}`}
+                  onClick={() => reviewImport(item._id)}
+                  aria-pressed={selectedId === item._id}
+                  className="flex w-full items-center gap-3 border-l-[3px] border-l-transparent px-3 py-4 text-left transition hover:bg-muted/60 aria-pressed:border-l-primary aria-pressed:bg-[#e9efe3]"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-medium">{item.fileName}</div>
+                    <div className="truncate text-sm font-semibold" title={item.fileName}>
+                      {item.fileName}
+                    </div>
                     <div className="mt-1 text-xs text-muted-foreground">
                       {new Date(item.startedAt).toLocaleString('en-NZ')}
                     </div>
                   </div>
                   <StatusBadge status={item.status} />
-                  <IconChevronRight className="size-4 text-muted-foreground" />
+                  <IconChevronRight className="size-4 shrink-0 text-muted-foreground" />
                 </button>
               ))
             ) : (
-              <EmptyState
-                title="No imports yet"
-                detail="OFX is recommended; the supplied Excel layouts are also supported."
-              />
+              <EmptyState title="No imports yet" detail="Uploaded statements and their review status appear here." />
             )}
           </CardContent>
         </Card>
-        <Card>
+        <Card
+          ref={reviewRef}
+          tabIndex={-1}
+          className="min-w-0 scroll-mt-20 outline-none"
+          aria-label="Selected statement"
+        >
           {!selected ? (
-            <EmptyState
-              title="Choose an import"
-              detail="Select an earlier file or upload a new one to review its status."
-            />
+            selectedId ? (
+              <p role="status" className="px-6 py-8">
+                Loading statement…
+              </p>
+            ) : (
+              <EmptyState
+                art="review"
+                title="Statement preview"
+                detail="Select a statement to check balances, transactions and possible duplicates."
+              />
+            )
           ) : (
             <>
               <CardHeader className="border-b">
                 <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div>
-                    <CardTitle>{selected.fileName}</CardTitle>
+                  <div className="min-w-0">
+                    <p className="mb-1 flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                      <IconFileAnalytics className="size-4 text-primary" />
+                      {selected.format.toUpperCase()} bank statement
+                    </p>
+                    <CardTitle className="text-2xl [overflow-wrap:anywhere]">{selected.fileName}</CardTitle>
                     <CardDescription>
                       {selected.dateFrom && selected.dateTo
                         ? `${nzDate(selected.dateFrom)} – ${nzDate(selected.dateTo)}`
-                        : 'Waiting for transaction dates'}{' '}
-                      · {selected.format.toUpperCase()}
+                        : 'Waiting for transaction dates'}
                     </CardDescription>
                   </div>
                   <div className="flex items-center gap-2">
@@ -202,7 +303,7 @@ function Imports({
                         render={<a href={downloadUrl} download={selected.fileName} />}
                       >
                         <IconDownload />
-                        Source
+                        Download original
                       </Button>
                     )}
                   </div>
@@ -226,7 +327,7 @@ function Imports({
                   </div>
                 )}
                 {(preview.account || selected.balanceDate) && (
-                  <div className="rounded-lg border p-4 text-sm">
+                  <div className="rounded-lg border border-[#d7e1d2] bg-[#f0f4ea] p-4 text-sm">
                     {preview.account && (
                       <div>
                         Account:{' '}
@@ -260,17 +361,27 @@ function Imports({
                   </div>
                 )}
                 {selected.totalRows > 0 && (
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-                    <ImportStat label="Ready" value={selected.readyRows} />
-                    <ImportStat label="Pending skipped" value={selected.pendingRows} />
-                    <ImportStat label="Exact duplicates" value={selected.duplicateRows} />
-                    <ImportStat label="Review" value={selected.possibleDuplicateRows} />
-                    <ImportStat label="Invalid" value={selected.invalidRows} />
-                  </div>
+                  <dl
+                    aria-label="Statement row totals"
+                    className="grid grid-cols-2 gap-x-4 gap-y-3 border-y py-4 sm:grid-cols-5"
+                  >
+                    {[
+                      { label: 'Ready', value: selected.readyRows, color: 'text-primary' },
+                      { label: 'Pending skipped', value: selected.pendingRows, color: 'text-foreground' },
+                      { label: 'Exact duplicates', value: selected.duplicateRows, color: 'text-foreground' },
+                      { label: 'Need review', value: selected.possibleDuplicateRows, color: 'text-[#a24d2a]' },
+                      { label: 'Invalid', value: selected.invalidRows, color: 'text-destructive' },
+                    ].map(({ label, value, color }) => (
+                      <div key={label} className="flex min-w-0 flex-col-reverse gap-0.5">
+                        <dt className="text-xs text-muted-foreground">{label}</dt>
+                        <dd className={`font-heading text-2xl font-medium ${color}`}>{value}</dd>
+                      </div>
+                    ))}
+                  </dl>
                 )}
                 {selected.status === 'ready' && !selected.accountId && (
-                  <div className="rounded-xl border bg-muted/35 p-4">
-                    <div className="mb-1 font-heading font-medium">Confirm the account</div>
+                  <div className="rounded-xl border border-[#e2ccb1] bg-[#f9f0df] p-4 sm:p-5">
+                    <h3 className="mb-1 font-heading text-lg font-medium">Confirm the account</h3>
                     <p className="mb-4 text-sm text-muted-foreground">
                       Detected {selected.detectedAccountName} ({selected.detectedMask}) in {selected.currency}. Choose
                       the existing account when this is another statement for the same account. Compare the mask and
@@ -315,7 +426,10 @@ function Imports({
                 )}
                 {selected.possibleDuplicateRows > 0 && (
                   <div>
-                    <div className="mb-3 font-heading font-medium">Possible duplicates</div>
+                    <h3 className="mb-1 font-heading text-xl font-medium">Possible duplicates</h3>
+                    <p className="mb-3 text-sm text-muted-foreground">
+                      Merge matches with existing entries, or keep both if they are separate transactions.
+                    </p>
                     <div className="space-y-2">
                       {preview.rows
                         .filter((row) => row.status === 'possibleDuplicate')
@@ -327,7 +441,7 @@ function Imports({
                             <div className="min-w-0 flex-1">
                               <div className="truncate font-medium">{row.rawDescription}</div>
                               <div className="text-xs text-muted-foreground">
-                                {nzDate(row.postedDate)} · {formatMoney(row.amountMinor)}
+                                {nzDate(row.postedDate)} · {formatMoney(row.amountMinor, row.currency)}
                               </div>
                             </div>
                             <div className="flex gap-2">
@@ -377,28 +491,61 @@ function Imports({
                 {selected.status === 'committed' && (
                   <div className="flex flex-col justify-between gap-4 rounded-xl border border-primary/20 bg-primary/5 p-4 sm:flex-row sm:items-center">
                     <div>
-                      <div className="font-heading font-medium">Import complete</div>
+                      <div className="flex items-center gap-2 font-heading text-lg font-medium">
+                        <IconCheck className="size-5 text-primary" /> Import complete
+                      </div>
                       <div className="text-sm text-muted-foreground">
-                        {selected.committedRows} source rows are stored with full provenance.
+                        {selected.committedRows} rows recorded. The source file is available to download.
                       </div>
                     </div>
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        if (window.confirm('Roll back this import? The source file and audit trail will remain.'))
-                          void rollback({ importId: selected._id })
-                            .then(() => toast.success('Rollback started.'))
-                            .catch(showError);
-                      }}
-                    >
-                      Roll back
-                    </Button>
+                    {rollbackId === selected._id ? (
+                      <div className="max-w-sm space-y-2 border-l-2 border-[#b65d35] pl-3">
+                        <p className="text-sm">
+                          Roll back these changes? The source file and review history will remain.
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            variant="destructive"
+                            disabled={rollingBack}
+                            onClick={() => {
+                              setRollingBack(true);
+                              void rollback({ importId: selected._id })
+                                .then(() => {
+                                  setRollbackId(null);
+                                  toast.success('Rollback started.');
+                                })
+                                .catch(showError)
+                                .finally(() => setRollingBack(false));
+                            }}
+                          >
+                            Confirm rollback
+                          </Button>
+                          <Button variant="outline" disabled={rollingBack} onClick={() => setRollbackId(null)}>
+                            Keep import
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <Button variant="outline" onClick={() => setRollbackId(selected._id)}>
+                        Roll back
+                      </Button>
+                    )}
                   </div>
                 )}
                 {preview.rows.length > 0 && (
                   <div>
-                    <div className="mb-3 font-heading font-medium">Preview</div>
-                    <div className="max-h-80 overflow-auto rounded-lg border">
+                    <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                      <h3 className="font-heading text-xl font-medium">Transaction preview</h3>
+                      <p className="text-xs text-muted-foreground">
+                        Showing {Math.min(preview.rows.length, 50)} of {selected.totalRows} rows
+                      </p>
+                    </div>
+                    <div
+                      tabIndex={0}
+                      role="region"
+                      aria-label="Transaction preview, scroll for more"
+                      className="max-h-80 overflow-auto rounded-lg border [&>[data-slot=table-container]]:overflow-visible"
+                    >
                       <Table>
                         <TableHeader>
                           <TableRow>
@@ -419,7 +566,7 @@ function Imports({
                                 <StatusBadge status={row.status} />
                               </TableCell>
                               <TableCell className="text-right font-heading font-medium">
-                                {formatMoney(row.amountMinor)}
+                                {formatMoney(row.amountMinor, row.currency)}
                               </TableCell>
                             </TableRow>
                           ))}

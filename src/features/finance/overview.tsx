@@ -6,7 +6,7 @@ import {
   IconChevronRight,
   IconCreditCard,
   IconPigMoney,
-  IconWallet,
+  IconChevronDown,
 } from '@tabler/icons-react';
 import { Link } from '@tanstack/react-router';
 import type { FunctionReturnType } from 'convex/server';
@@ -16,6 +16,7 @@ import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Too
 
 import type { api } from '../../../convex/_generated/api';
 import { nzDate } from './finance-ui';
+import { Illustration } from './illustration';
 
 export type WealthMonths = FunctionReturnType<typeof api.portfolio.wealthTrend>;
 export type FlowMonths = FunctionReturnType<typeof api.spending.cashFlowTrend>;
@@ -161,7 +162,9 @@ const title = 'font-heading text-[1.55rem] leading-tight font-[480] tracking-[-.
 const caption = 'text-[13px] leading-5 text-muted-foreground';
 
 export function Overview({ wealth, flow, currency, sample = false }: Report) {
-  const [span, setSpan] = useState(12);
+  const [range, setSpan] = useState(12);
+  const span = Math.min(range, wealth.length);
+  const activeRange = sample && range >= wealth.length ? 12 : range;
   const values = wealth.slice(-span);
   const cash = flow.slice(-span);
   const latest = values.at(-1);
@@ -172,6 +175,7 @@ export function Overview({ wealth, flow, currency, sample = false }: Report) {
   if (!latest || !current) return null;
   const search = { through: latest.to, currency };
   const delta =
+    values.length > 1 &&
     first.net !== null &&
     latest.net !== null &&
     values.every((item) => item.net !== null && !item.unknown && !item.duplicate)
@@ -198,67 +202,71 @@ export function Overview({ wealth, flow, currency, sample = false }: Report) {
   const observations = values.filter((item) => item.net !== null);
   const incomplete = observations.some((item) => item.unknown > 0 || item.duplicate) || latest.unknown > 0;
   const month = new Date(current.to).toLocaleString('en-AU', { month: 'long', timeZone: 'UTC' });
-  return (
-    <div>
-      <section id="wealth" aria-label="Wealth">
-        <div className="sound">
-          <div className="sound-copy">
-            {sample && (
-              <p className="mb-4 flex items-center gap-2 text-[13px] font-medium">
-                <span className="size-2 rounded-full bg-[#c85f35]" />
-                Sample data · October 2026
-              </p>
-            )}
-            <h2 className="text-lg font-medium tracking-tight">
-              Net worth <span className="ml-1 text-xs font-semibold tracking-wide">{currency}</span>
-            </h2>
-            {latest.net !== null ? (
-              <>
-                <p className="statement-value">
-                  {formatter
-                    .formatToParts(Number(latest.net))
-                    .map((part, index) =>
-                      part.type === 'decimal' || part.type === 'fraction' ? (
-                        <small key={index}>{part.value}</small>
-                      ) : (
-                        part.value
-                      ),
-                    )}
-                </p>
-                {delta !== null ? (
-                  <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
-                    <span
-                      className={
-                        delta < 0
-                          ? 'flex items-center font-semibold text-red-700'
-                          : 'flex items-center font-semibold text-primary'
-                      }
-                    >
-                      {delta < 0 ? (
-                        <IconArrowDownRight className="size-4" />
-                      ) : delta > 0 ? (
-                        <IconArrowUpRight className="size-4" />
-                      ) : null}
-                      {format(Math.abs(delta))}
-                    </span>
-                    <span className="text-[#40574b]">since {nzDate(first.to)}</span>
-                  </div>
+  const headline = (
+    <div className="sound-copy">
+      <h2 className="text-lg font-medium tracking-tight">
+        Net worth <span className="ml-1 text-xs font-semibold tracking-wide">{currency}</span>
+      </h2>
+      {latest.net !== null ? (
+        <>
+          <p className="statement-value" aria-live="polite">
+            {formatter
+              .formatToParts(Number(latest.net))
+              .map((part, index) =>
+                part.type === 'decimal' || part.type === 'fraction' ? (
+                  <small key={index}>{part.value}</small>
                 ) : (
-                  <p className={caption}>
-                    {latest.unknown || latest.duplicate ? 'Partial total' : 'Recorded assets less debt'} through{' '}
-                    {nzDate(latest.to)}
-                  </p>
-                )}
-              </>
-            ) : (
-              <p className="mt-4 text-sm text-[#40574b]">No valuation for {nzDate(latest.to)}.</p>
-            )}
+                  part.value
+                ),
+              )}
+          </p>
+          {delta !== null ? (
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
+              <span
+                className={
+                  delta < 0
+                    ? 'flex items-center font-semibold text-red-700'
+                    : 'flex items-center font-semibold text-primary'
+                }
+              >
+                {delta < 0 ? (
+                  <IconArrowDownRight className="size-4" />
+                ) : delta > 0 ? (
+                  <IconArrowUpRight className="size-4" />
+                ) : null}
+                {format(Math.abs(delta))}
+              </span>
+              <span className="text-[#40574b]">since {nzDate(first.to)}</span>
+            </div>
+          ) : (
+            <p className={caption}>
+              {latest.unknown || latest.duplicate ? 'Partial total' : 'Recorded assets less debt'} through{' '}
+              {nzDate(latest.to)}
+            </p>
+          )}
+        </>
+      ) : (
+        <div className="mt-3 max-w-[22rem] space-y-3">
+          <p className="font-heading text-3xl leading-tight tracking-tight">No valuation yet</p>
+          <p className="text-sm text-[#40574b]">
+            Add a balance or a holding dated by {nzDate(latest.to)} to see your net worth.
+          </p>
+          <div className="flex flex-wrap gap-4">
+            <Details to="/accounts">Add balance</Details>
+            <Details to="/investments">Add shares</Details>
           </div>
         </div>
+      )}
+    </div>
+  );
+  return (
+    <div className="statement">
+      <section aria-label="Wealth">
+        {!sample && <div className="sound">{headline}</div>}
         <div className="statement-row">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className={title}>Net worth history</h2>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              {sample ? headline : <h2 className={title}>Net worth history</h2>}
               <div
                 role="group"
                 aria-label="Chart period"
@@ -268,17 +276,22 @@ export function Overview({ wealth, flow, currency, sample = false }: Report) {
                   <button
                     type="button"
                     key={count}
-                    aria-pressed={span === count}
-                    aria-label={count + ' months'}
+                    aria-pressed={activeRange === count}
+                    aria-label={
+                      count === 12 && sample && wealth.length < 12 ? 'All available months' : count + ' months'
+                    }
+                    disabled={sample && count !== 12 && count >= wealth.length}
                     onClick={() => setSpan(count)}
-                    className="rounded-full px-2.5 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-accent aria-pressed:bg-primary aria-pressed:text-white"
+                    className="rounded-full px-2.5 py-1.5 disabled:opacity-40 text-xs font-semibold text-muted-foreground hover:bg-accent aria-pressed:bg-primary aria-pressed:text-white"
                   >
-                    {count}M
+                    {count === 12 && sample && wealth.length < 12 ? 'All' : count + 'M'}
                   </button>
                 ))}
               </div>
             </div>
-            {observations.length === 1 && latest.net !== null ? (
+            {sample && observations.length === 1 ? (
+              <p className="mt-8 text-sm text-muted-foreground">Choose a later month to compare net worth over time.</p>
+            ) : observations.length === 1 && latest.net !== null ? (
               <div className="mt-6 rounded-xl bg-muted p-5 text-sm">
                 <p className="mb-2 font-medium">First monthly valuation</p>
                 <p className="mb-3 text-muted-foreground">
@@ -295,12 +308,11 @@ export function Overview({ wealth, flow, currency, sample = false }: Report) {
               </div>
             ) : (
               <div className="flex min-h-48 flex-col items-start justify-center gap-3">
-                <IconWallet className="size-8 text-primary" />
-                <p className="max-w-sm">Add a dated balance or share holding to start tracking net worth.</p>
-                <div className="flex flex-wrap gap-5">
-                  <Details to="/accounts">Add balance</Details>
-                  <Details to="/investments">Add shares</Details>
-                </div>
+                <Illustration name="wallet" className="w-24" />
+                <p className="max-w-sm">
+                  Your chart starts with a dated balance. Add an older statement to compare months.
+                </p>
+                <Details to="/imports">Import statements</Details>
               </div>
             )}
             {incomplete && (
@@ -395,7 +407,7 @@ export function Overview({ wealth, flow, currency, sample = false }: Report) {
               </dl>
               {recordedMonths.length > 1 ? (
                 <FlowChart rows={cash} format={format} />
-              ) : recordedMonths.length === 1 ? (
+              ) : recordedMonths.length === 1 && !sample ? (
                 <div className="my-4 text-sm">
                   <p className="mb-2">Record another month to compare income and spending.</p>
                   <Details to="/imports">Import earlier statements</Details>
@@ -454,13 +466,16 @@ export function Overview({ wealth, flow, currency, sample = false }: Report) {
         </div>
       </section>
       <details id="figures" className="group py-5 text-sm">
-        <summary className="font-heading text-xl font-medium tracking-tight">Monthly figures in {currency}</summary>
-        <div className="mt-4 overflow-x-auto">
+        <summary className="flex list-none items-center justify-between gap-2 font-heading text-xl font-medium tracking-tight">
+          Monthly figures in {currency}
+          <IconChevronDown className="size-5 transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="mt-4 overflow-x-auto rounded-xl border bg-card">
           <table className="w-full text-right whitespace-nowrap">
-            <thead>
+            <thead className="bg-muted text-[13px] text-muted-foreground">
               <tr>
                 {['Through', 'Net worth', 'Income', 'Spending', 'Income less spending', 'Coverage'].map((name) => (
-                  <th key={name} className="p-2 first:text-left">
+                  <th key={name} className="px-4 py-3 first:text-left">
                     {name}
                   </th>
                 ))}
@@ -472,14 +487,14 @@ export function Overview({ wealth, flow, currency, sample = false }: Report) {
                 const recorded = row.available;
                 return (
                   <tr key={row.to} className="border-t">
-                    <td className="p-2 text-left">{nzDate(row.to)}</td>
-                    <td className="p-2">{value.net === null ? 'Unavailable' : format(Number(value.net))}</td>
+                    <td className="px-4 py-3 text-left font-medium">{nzDate(row.to)}</td>
+                    <td className="px-4 py-3">{value.net === null ? 'Unavailable' : format(Number(value.net))}</td>
                     {[row.incomeMinor, row.spendingMinor, row.incomeMinor - row.spendingMinor].map((amount, i) => (
-                      <td className="p-2" key={i}>
+                      <td className="px-4 py-3" key={i}>
                         {recorded ? format(Number(amount) / 100) : row.hasRecords ? 'Unavailable' : 'No records'}
                       </td>
                     ))}
-                    <td className="p-2">
+                    <td className="px-4 py-3">
                       {value.unknown || value.duplicate ? 'Partial wealth. ' : ''}
                       {row.truncated || row.missingFx || !row.covered ? 'Partial cash flow' : 'Full statements'}
                     </td>

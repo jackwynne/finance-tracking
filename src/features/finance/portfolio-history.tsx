@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 
 import { api } from '../../../convex/_generated/api';
 import { FinanceObservationChart } from './finance-charts';
+import { EmptyState, NativeSelect, nzDate } from './finance-ui';
 
 export function PortfolioHistory({ asOf }: { asOf: string }) {
   const series = useQuery(api.portfolioHistory.recordedBalances, { asOf });
@@ -22,10 +23,9 @@ export function PortfolioHistory({ asOf }: { asOf: string }) {
     }).format(value);
   return (
     <>
-      <RecordedUnitActivity asOf={asOf} />
-      <Card className="mt-6">
+      <Card>
         <CardHeader>
-          <CardTitle>Recorded balance history</CardTitle>
+          <CardTitle className="text-2xl">Recorded balance history</CardTitle>
           <CardDescription>
             Compare dated statements for one account or holding in its original currency. Gaps between observations
             remain unfilled.
@@ -33,18 +33,21 @@ export function PortfolioHistory({ asOf }: { asOf: string }) {
         </CardHeader>
         <CardContent className="space-y-4">
           {!series ? (
-            <p>Loading balance history...</p>
-          ) : !selected ? (
-            <p className="text-sm text-muted-foreground">
-              Load a dated bank statement or holding snapshot to start a history.
+            <p role="status" className="text-sm text-muted-foreground">
+              Loading balance history…
             </p>
+          ) : !selected ? (
+            <EmptyState
+              title="No dated balances"
+              detail="Record a bank balance or a holding valuation to start its history."
+            />
           ) : (
             <>
               <label className="block text-sm">
                 Account or holding
-                <select
+                <NativeSelect
                   aria-label="Balance history account or holding"
-                  className="mt-1 block max-w-full rounded-md border bg-background px-3 py-2"
+                  className="mt-1 block"
                   value={selected.id}
                   onChange={(event) => setChoice(event.target.value)}
                 >
@@ -53,7 +56,7 @@ export function PortfolioHistory({ asOf }: { asOf: string }) {
                       {item.name} · {item.currency}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </label>
               <FinanceObservationChart
                 rows={selected.observations.map((item) => ({ date: item.date, value: Number(item.value) }))}
@@ -67,11 +70,11 @@ export function PortfolioHistory({ asOf }: { asOf: string }) {
                 Balance changes include deposits, withdrawals and valuation changes. They do not measure investment
                 returns or total net worth. {selected.truncated ? 'Only the latest 120 source records are shown.' : ''}
               </p>
-              <details>
-                <summary className="cursor-pointer text-sm">Dated observations and sources</summary>
-                <div className="mt-3 overflow-x-auto">
+              <details className="rounded-lg border bg-muted/30 p-3">
+                <summary className="cursor-pointer text-sm font-medium">Dated observations and sources</summary>
+                <div className="mt-3 max-h-96 overflow-auto rounded-lg border">
                   <table className="w-full text-left text-sm">
-                    <thead>
+                    <thead className="sticky top-0 bg-muted">
                       <tr>
                         <th className="p-2">Date</th>
                         <th className="p-2">Recorded balance</th>
@@ -81,7 +84,7 @@ export function PortfolioHistory({ asOf }: { asOf: string }) {
                     <tbody>
                       {selected.observations.map((item) => (
                         <tr key={item.date} className="border-t">
-                          <td className="p-2">{item.date}</td>
+                          <td className="p-2 whitespace-nowrap">{nzDate(item.date)}</td>
                           <td className="p-2">
                             {selected.currency} {item.value}
                           </td>
@@ -96,6 +99,7 @@ export function PortfolioHistory({ asOf }: { asOf: string }) {
           )}
         </CardContent>
       </Card>
+      <RecordedUnitActivity asOf={asOf} />
     </>
   );
 }
@@ -107,9 +111,9 @@ function RecordedUnitActivity({ asOf }: { asOf: string }) {
   const formatUnits = (value: number) =>
     `${new Intl.NumberFormat('en-NZ', { maximumFractionDigits: 4 }).format(value)} units`;
   return (
-    <Card className="mt-6">
+    <Card>
       <CardHeader>
-        <CardTitle>Investment activity over time</CardTitle>
+        <CardTitle className="text-2xl">Investment activity over time</CardTitle>
         <CardDescription>
           Net units added by imported transactions, grouped by source account and instrument. Purchases, sales and
           transfers retain their signed units.
@@ -117,18 +121,21 @@ function RecordedUnitActivity({ asOf }: { asOf: string }) {
       </CardHeader>
       <CardContent className="space-y-4">
         {!series ? (
-          <p>Loading investment history...</p>
-        ) : !selected ? (
-          <p className="text-sm text-muted-foreground">
-            Import an investment transaction export to see how units accumulated.
+          <p role="status" className="text-sm text-muted-foreground">
+            Loading investment history…
           </p>
+        ) : !selected ? (
+          <EmptyState
+            title="No unit movements recorded"
+            detail="Import an investment export to see purchases, sales and transfers."
+          />
         ) : (
           <>
             <label className="block text-sm">
               Source account and instrument
-              <select
+              <NativeSelect
                 aria-label="Investment activity source account and instrument"
-                className="mt-1 block max-w-full rounded-md border bg-background px-3 py-2"
+                className="mt-1 block"
                 value={selected.id}
                 onChange={(event) => setChoice(event.target.value)}
               >
@@ -137,7 +144,7 @@ function RecordedUnitActivity({ asOf }: { asOf: string }) {
                     {item.instrument ?? 'Fund unspecified'} · {item.account}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
             <FinanceObservationChart
               rows={selected.observations.map((row) => ({ date: row.date, value: Number(row.netUnits) }))}
@@ -155,11 +162,11 @@ function RecordedUnitActivity({ asOf }: { asOf: string }) {
                 their units may not be comparable. Use fund-specific exports before relying on this total.
               </p>
             )}
-            <details>
-              <summary className="cursor-pointer text-sm">Dated unit movements</summary>
-              <div className="mt-3 overflow-x-auto">
+            <details className="rounded-lg border bg-muted/30 p-3">
+              <summary className="cursor-pointer text-sm font-medium">Dated unit movements</summary>
+              <div className="mt-3 max-h-96 overflow-auto rounded-lg border">
                 <table className="w-full text-left text-sm">
-                  <thead>
+                  <thead className="sticky top-0 bg-muted">
                     <tr>
                       <th className="p-2">Date</th>
                       <th className="p-2">Units added or removed</th>
@@ -170,7 +177,7 @@ function RecordedUnitActivity({ asOf }: { asOf: string }) {
                   <tbody>
                     {selected.observations.map((row) => (
                       <tr key={row.date} className="border-t">
-                        <td className="p-2">{row.date}</td>
+                        <td className="p-2 whitespace-nowrap">{nzDate(row.date)}</td>
                         <td className="p-2">{row.delta}</td>
                         <td className="p-2">{row.netUnits}</td>
                         <td className="p-2">

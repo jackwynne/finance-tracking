@@ -1,4 +1,5 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { IconArrowDownLeft, IconArrowUpRight, IconFileUpload, IconFilter, IconMinus } from '@tabler/icons-react';
+import { createFileRoute, Link } from '@tanstack/react-router';
 import { useMutation, usePaginatedQuery, useQuery } from 'convex/react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -15,9 +16,8 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { CashEntryButton } from '@/features/finance/cash-entry';
 import { EmptyState, formatMoney, NativeSelect, nzDate, PageHeading, showError } from '@/features/finance/finance-ui';
 
@@ -28,210 +28,293 @@ export const Route = createFileRoute('/_authenticated/transactions')({
   validateSearch: z.object({
     account: z.string().optional().catch(undefined),
     category: z.string().optional().catch(undefined),
+    month: z
+      .string()
+      .regex(/^[1-9]\d{3}-(0[1-9]|1[0-2])$/)
+      .optional()
+      .catch(undefined),
   }).parse,
   component: TransactionsRoute,
 });
 
 function TransactionsRoute() {
-  const search = Route.useSearch();
+  const { account = '', category = '', month = '' } = Route.useSearch();
   const navigate = Route.useNavigate();
-
-  return (
-    <Transactions
-      accountId={search.account ?? ''}
-      categoryId={search.category ?? ''}
-      onFiltersChange={({ accountId, categoryId }) => {
-        void navigate({
-          search: {
-            account: accountId || undefined,
-            category: categoryId || undefined,
-          },
-          replace: true,
-        });
-      }}
-    />
-  );
-}
-
-function Transactions({
-  accountId,
-  categoryId,
-  onFiltersChange,
-}: {
-  accountId: string;
-  categoryId: string;
-  onFiltersChange: (filters: { accountId: string; categoryId: string }) => void;
-}) {
   const categories = useQuery(api.finance.listCategories);
   const accounts = useQuery(api.finance.listAccounts, {});
   const update = useMutation(api.finance.updateTransaction);
   const [rememberCounterparty, setRememberCounterparty] = useState(false);
-  const selectedAccountId = accounts?.find((account) => account._id === accountId)?._id;
-  const selectedCategoryId = categories
-    ?.flatMap((group) => group.categories)
-    .find((category) => category._id === categoryId)?._id;
-  const filters = { accountId: selectedAccountId, categoryId: selectedCategoryId };
-  const waitingForFilters = (accountId && accounts === undefined) || (categoryId && categories === undefined);
-  const invalidFilter = Boolean((accountId && !selectedAccountId) || (categoryId && !selectedCategoryId));
+  const accountId = accounts?.find((item) => item._id === account)?._id;
+  const categoryId = categories?.flatMap((group) => group.categories).find((item) => item._id === category)?._id;
+  const waitingForFilters = Boolean((account && accounts === undefined) || (category && categories === undefined));
+  const invalidFilter = Boolean((account && !accountId) || (category && !categoryId));
+  const hasFilters = Boolean(account || category || month);
+  const dateFrom = month ? month + '-01' : undefined;
+  const dateTo = month
+    ? new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10)
+    : undefined;
   const { results, status, loadMore } = usePaginatedQuery(
     api.finance.listTransactions,
-    invalidFilter ? 'skip' : filters,
+    invalidFilter ? 'skip' : { accountId, categoryId, dateFrom, dateTo },
     { initialNumItems: 50 },
   );
-  const flatCategories =
-    categories?.flatMap((group) => group.categories.map((category) => ({ ...category, groupName: group.name }))) ?? [];
+  const dateGroups = new Map<string, typeof results>();
+  for (const transaction of results) {
+    const group = dateGroups.get(transaction.postedDate);
+    if (group) group.push(transaction);
+    else dateGroups.set(transaction.postedDate, [transaction]);
+  }
+  const categoryGroups = categories?.filter((group) => group.categories.length > 0) ?? [];
+  const loading = waitingForFilters || (!invalidFilter && status === 'LoadingFirstPage');
+
+  function setFilters(next: { account: string; category: string; month: string }) {
+    void navigate({
+      search: {
+        account: next.account || undefined,
+        category: next.category || undefined,
+        month: next.month || undefined,
+      },
+      replace: true,
+      resetScroll: false,
+    });
+  }
+
   return (
     <>
       <PageHeading
         title="Transactions"
-        description="Record income and expenses, or review activity from your bank accounts."
+        description="Record income and expenses, and categorise the activity on your bank statements."
         action={<CashEntryButton />}
       />
-      <Card>
-        <CardHeader className="border-b sm:flex sm:flex-row sm:items-center sm:justify-between">
+      <section aria-label="Transaction filters" className="mb-7 rounded-xl border bg-card px-4 py-4 sm:px-6">
+        <div className="flex flex-wrap items-end gap-3 sm:gap-4">
+          <label className="grid min-w-0 flex-[1_1_9rem] gap-1 text-xs font-medium sm:max-w-52">
+            Account
+            <NativeSelect
+              aria-label="Filter by account"
+              className="h-9 w-full"
+              value={account}
+              onChange={(event) => setFilters({ account: event.target.value, category, month })}
+            >
+              <option value="">All accounts</option>
+              {invalidFilter && account && !accountId && <option value={account}>Unavailable account</option>}
+              {accounts?.map((item) => (
+                <option key={item._id} value={item._id}>
+                  {item.name}
+                </option>
+              ))}
+            </NativeSelect>
+          </label>
+          <label className="grid min-w-0 flex-[1_1_9rem] gap-1 text-xs font-medium sm:max-w-52">
+            Category
+            <NativeSelect
+              aria-label="Filter by category"
+              className="h-9 w-full"
+              value={category}
+              onChange={(event) => setFilters({ account, category: event.target.value, month })}
+            >
+              <option value="">All categories</option>
+              {invalidFilter && category && !categoryId && <option value={category}>Unavailable category</option>}
+              {categoryGroups.map((group) => (
+                <optgroup key={group._id} label={group.name}>
+                  {group.categories.map((item) => (
+                    <option key={item._id} value={item._id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </NativeSelect>
+          </label>
+          <label className="grid min-w-0 flex-[1_1_9rem] gap-1 text-xs font-medium sm:max-w-48">
+            Month
+            <Input
+              aria-label="Filter by month"
+              className="h-9 min-w-0"
+              type="month"
+              min="1000-01"
+              max="9999-12"
+              value={month}
+              onChange={(event) => setFilters({ account, category, month: event.target.value })}
+            />
+          </label>
+          {hasFilters && (
+            <Button
+              variant="ghost"
+              className="h-9"
+              onClick={() => setFilters({ account: '', category: '', month: '' })}
+            >
+              Clear filters
+            </Button>
+          )}
+        </div>
+      </section>
+
+      <section aria-labelledby="activity-heading">
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div>
-            <CardTitle>All activity</CardTitle>
-            <CardDescription>{results.length} loaded transactions</CardDescription>
-            <label className="mt-2 flex items-center gap-2 text-sm">
+            <h2 id="activity-heading" className="font-heading text-2xl font-medium">
+              Activity
+            </h2>
+            <p className="text-sm text-muted-foreground" aria-live="polite">
+              {loading
+                ? 'Loading transactions…'
+                : status === 'CanLoadMore' || status === 'LoadingMore'
+                  ? `Showing ${results.length} transactions`
+                  : `${results.length} ${results.length === 1 ? 'transaction' : 'transactions'}`}
+            </p>
+          </div>
+          <details className="min-w-0 max-w-sm text-sm">
+            <summary className="w-fit cursor-pointer font-medium text-primary">Category preferences</summary>
+            <label className="mt-2 flex items-start gap-2">
               <input
                 type="checkbox"
+                className="mt-1 accent-primary"
                 checked={rememberCounterparty}
                 onChange={(event) => setRememberCounterparty(event.target.checked)}
               />
               Remember category changes for future imports
             </label>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Checked changes also set the counterparty default. Other existing transactions keep their categories.
+            <p className="mt-1 pl-5 text-xs text-muted-foreground">
+              Set a default for the counterparty without changing other past transactions.
             </p>
-          </div>
-          <div className="mt-3 flex flex-wrap gap-2 sm:mt-0">
-            <NativeSelect
-              aria-label="Filter by account"
-              value={accountId}
-              onChange={(event) => onFiltersChange({ accountId: event.target.value, categoryId })}
-            >
-              <option value="">All accounts</option>
-              {accounts?.map((account) => (
-                <option key={account._id} value={account._id}>
-                  {account.name}
-                </option>
-              ))}
-            </NativeSelect>
-            <NativeSelect
-              aria-label="Filter by category"
-              value={categoryId}
-              onChange={(event) => onFiltersChange({ accountId, categoryId: event.target.value })}
-            >
-              <option value="">All categories</option>
-              {flatCategories.map((category) => (
-                <option key={category._id} value={category._id}>
-                  {category.name}
-                </option>
-              ))}
-            </NativeSelect>
-          </div>
-        </CardHeader>
-        <CardContent className="px-0">
-          {results.length ? (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="pl-4">Date</TableHead>
-                  <TableHead>Counterparty</TableHead>
-                  <TableHead>Account</TableHead>
-                  <TableHead>Category</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
-                  <TableHead className="pr-4 text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {results.map((transaction) => (
-                  <TableRow key={transaction._id} className={transaction.excluded ? 'opacity-50' : ''}>
-                    <TableCell className="pl-4 text-muted-foreground">{nzDate(transaction.postedDate)}</TableCell>
-                    <TableCell>
-                      <div className="font-medium">{transaction.counterparty?.name ?? transaction.rawDescription}</div>
-                      {transaction.counterparty?.name !== transaction.rawDescription && transaction.counterparty && (
-                        <div className="max-w-72 truncate text-xs text-muted-foreground">
-                          {transaction.rawDescription}
+          </details>
+        </div>
+
+        {dateGroups.size > 0 ? (
+          <div className="overflow-hidden rounded-xl border bg-card">
+            {Array.from(dateGroups, ([date, transactions]) => (
+              <section aria-label={nzDate(date)} key={date}>
+                <h3 className="border-b bg-muted/65 px-4 py-2.5 text-sm font-semibold sm:px-6">
+                  <time dateTime={date}>{nzDate(date)}</time>
+                </h3>
+                <ul className="divide-y border-b last:border-b-0">
+                  {transactions.map((transaction) => {
+                    const Direction =
+                      transaction.amountMinor > 0n
+                        ? IconArrowDownLeft
+                        : transaction.amountMinor < 0n
+                          ? IconArrowUpRight
+                          : IconMinus;
+                    const incoming = transaction.amountMinor > 0n;
+                    return (
+                      <li
+                        key={transaction._id}
+                        className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 px-4 py-3.5 sm:px-6 xl:grid-cols-[minmax(13rem,1fr)_minmax(0,12rem)_minmax(6rem,auto)_minmax(7.5rem,auto)] xl:gap-x-5"
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span
+                            className={`hidden size-9 shrink-0 place-items-center rounded-full sm:grid ${incoming ? 'bg-[#e5eee2] text-primary' : 'bg-[#f3e9df] text-[#8d4b32]'}`}
+                          >
+                            <Direction size={17} aria-hidden="true" />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="break-words font-medium leading-snug">
+                              {transaction.counterparty?.name ?? transaction.rawDescription}
+                            </p>
+                            {transaction.counterparty &&
+                              transaction.counterparty.name !== transaction.rawDescription && (
+                                <p className="break-words text-xs text-muted-foreground">
+                                  {transaction.rawDescription}
+                                </p>
+                              )}
+                            <p className="mt-0.5 break-words text-xs text-muted-foreground">
+                              {transaction.account?.name ?? 'Unknown account'}
+                              {transaction.origin === 'assistant' && <span className="ml-2"> / AI update</span>}
+                              {transaction.origin === 'manual' && <span className="ml-2"> / Manual entry</span>}
+                            </p>
+                          </div>
                         </div>
-                      )}
-                      {transaction.origin === 'assistant' && (
-                        <div className="text-xs text-muted-foreground">AI update</div>
-                      )}
-                      {transaction.origin === 'manual' && (
-                        <div className="text-xs text-muted-foreground">Manual entry</div>
-                      )}
-                    </TableCell>
-                    <TableCell>{transaction.account?.name}</TableCell>
-                    <TableCell>
-                      <NativeSelect
-                        aria-label={`Category for ${transaction.rawDescription}`}
-                        value={transaction.categoryId ?? ''}
-                        onChange={(event) =>
-                          void update({
-                            transactionId: transaction._id,
-                            categoryId:
-                              flatCategories.find((category) => category._id === event.target.value)?._id ?? null,
-                            scope: rememberCounterparty && transaction.counterpartyId ? 'future' : 'transaction',
-                          }).catch(showError)
-                        }
-                      >
-                        <option value="">Uncategorized</option>
-                        {flatCategories.map((category) => (
-                          <option key={category._id} value={category._id}>
-                            {category.groupName} · {category.name}
-                          </option>
-                        ))}
-                      </NativeSelect>
-                    </TableCell>
-                    <TableCell
-                      className={`text-right font-heading font-semibold ${transaction.amountMinor >= 0n ? 'text-primary' : ''}`}
-                    >
-                      {formatMoney(transaction.amountMinor, transaction.currency)}
-                    </TableCell>
-                    <TableCell className="pr-4 text-right">
-                      <Button
-                        size="xs"
-                        variant="ghost"
-                        onClick={() =>
-                          void update({
-                            transactionId: transaction._id,
-                            excluded: !transaction.excluded,
-                            scope: 'transaction',
-                          }).catch(showError)
-                        }
-                      >
-                        {transaction.excluded ? 'Include' : 'Exclude'}
-                      </Button>
-                      {transaction.origin === 'manual' && <RemoveCashEntryButton transaction={transaction} />}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          ) : waitingForFilters || (!invalidFilter && status === 'LoadingFirstPage') ? (
-            <p className="p-6 text-sm text-muted-foreground" role="status">
-              Loading transactions…
-            </p>
-          ) : (
-            <EmptyState
-              title={accountId || categoryId ? 'No matching transactions' : 'No transactions yet'}
-              detail={
-                accountId || categoryId
-                  ? 'Choose a different account or category.'
-                  : 'Add a transaction here or upload a bank statement on the Imports page.'
-              }
-            />
-          )}
-          {status === 'CanLoadMore' && (
-            <div className="border-t p-4 text-center">
-              <Button variant="outline" onClick={() => loadMore(50)}>
-                Load more
-              </Button>
+                        <p
+                          className={`text-right font-heading text-lg font-medium tabular-nums xl:col-start-3 xl:row-start-1 ${transaction.excluded ? 'text-muted-foreground' : incoming ? 'text-primary' : ''}`}
+                        >
+                          {formatMoney(transaction.amountMinor, transaction.currency)}
+                          {transaction.excluded && <span className="block font-sans text-xs">Excluded</span>}
+                        </p>
+                        <NativeSelect
+                          className="min-w-0 w-full text-xs xl:col-start-2 xl:row-start-1"
+                          aria-label={`Category for ${transaction.rawDescription}`}
+                          value={transaction.categoryId ?? ''}
+                          onChange={(event) =>
+                            void update({
+                              transactionId: transaction._id,
+                              categoryId:
+                                categoryGroups
+                                  .flatMap((group) => group.categories)
+                                  .find((item) => item._id === event.target.value)?._id ?? null,
+                              scope: rememberCounterparty && transaction.counterpartyId ? 'future' : 'transaction',
+                            }).catch(showError)
+                          }
+                        >
+                          <option value="">Uncategorised</option>
+                          {categoryGroups.map((group) => (
+                            <optgroup key={group._id} label={group.name}>
+                              {group.categories.map((item) => (
+                                <option key={item._id} value={item._id}>
+                                  {item.name}
+                                </option>
+                              ))}
+                            </optgroup>
+                          ))}
+                        </NativeSelect>
+                        <div className="flex flex-wrap justify-end gap-0.5 xl:col-start-4 xl:row-start-1">
+                          <Button
+                            size="xs"
+                            variant="ghost"
+                            aria-label={`${transaction.excluded ? 'Include' : 'Exclude'} ${transaction.rawDescription}`}
+                            onClick={() =>
+                              void update({
+                                transactionId: transaction._id,
+                                excluded: !transaction.excluded,
+                                scope: 'transaction',
+                              }).catch(showError)
+                            }
+                          >
+                            {transaction.excluded ? 'Include' : 'Exclude'}
+                          </Button>
+                          {transaction.origin === 'manual' && <RemoveCashEntryButton transaction={transaction} />}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))}
+          </div>
+        ) : (
+          !loading && (
+            <div className="rounded-xl border bg-card pb-6">
+              <EmptyState
+                title={hasFilters ? 'No matching transactions' : 'No transactions yet'}
+                art={hasFilters ? 'review' : 'wallet'}
+                detail={
+                  hasFilters
+                    ? 'Try a different account, category or month.'
+                    : 'Log income or an expense, or bring in transactions from a bank statement.'
+                }
+              />
+              <div className="flex flex-wrap justify-center gap-2 px-4">
+                {hasFilters ? (
+                  <Button variant="outline" onClick={() => setFilters({ account: '', category: '', month: '' })}>
+                    <IconFilter /> Clear filters
+                  </Button>
+                ) : (
+                  <Link to="/imports" className={buttonVariants({ variant: 'outline' })}>
+                    <IconFileUpload /> Import a statement
+                  </Link>
+                )}
+              </div>
             </div>
-          )}
-        </CardContent>
-      </Card>
+          )
+        )}
+        {(status === 'CanLoadMore' || status === 'LoadingMore') && (
+          <div className="mt-6 flex justify-center">
+            <Button variant="outline" disabled={status === 'LoadingMore'} onClick={() => loadMore(50)}>
+              {status === 'LoadingMore' ? 'Loading more…' : 'Load more transactions'}
+            </Button>
+          </div>
+        )}
+      </section>
     </>
   );
 }

@@ -1,5 +1,6 @@
 import {
   IconArrowsSort,
+  IconArrowUpRight,
   IconChevronDown,
   IconChevronUp,
   IconDownload,
@@ -7,7 +8,7 @@ import {
   IconSearch,
   IconUpload,
 } from '@tabler/icons-react';
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, Link } from '@tanstack/react-router';
 import {
   columnFilteringFeature,
   columnSizingFeature,
@@ -40,6 +41,7 @@ import {
 } from '@/features/finance/counterparty-classifications';
 import {
   reportingToday,
+  nzDate,
   EmptyState,
   formatMoney,
   NativeSelect,
@@ -113,6 +115,9 @@ function Counterparties({
   const importClassifications = useMutation(api.finance.importCounterpartyClassifications);
   const classificationInputRef = useRef<HTMLInputElement>(null);
   const [isImporting, setIsImporting] = useState(false);
+  const [limit, setLimit] = useState(50);
+  const [onlyUnassigned, setOnlyUnassigned] = useState(false);
+  const unassigned = useMemo(() => counterparties?.filter((row) => !row.defaultCategoryId) ?? [], [counterparties]);
   const sorting: SortingState = [{ id: sort, desc: direction === 'desc' }];
   const flatCategories = useMemo(
     () =>
@@ -132,8 +137,19 @@ function Counterparties({
         size: 260,
         minSize: 180,
         cell: ({ row }) => (
-          <div className="truncate font-medium" title={row.original.name}>
-            {row.original.name}
+          <div className="flex min-w-0 items-center gap-3 whitespace-normal">
+            <span
+              aria-hidden="true"
+              className={`grid size-9 shrink-0 place-items-center rounded-full font-heading text-base ${row.original.defaultCategoryId ? 'bg-[#e0ebde] text-primary' : 'bg-[#faedd6] text-[#86511e]'}`}
+            >
+              {row.original.name.slice(0, 1).toUpperCase()}
+            </span>
+            <div className="min-w-0">
+              <p className="font-semibold [overflow-wrap:anywhere]">{row.original.name}</p>
+              {row.original.lastSeen && (
+                <p className="mt-0.5 text-xs text-muted-foreground">Last seen {nzDate(row.original.lastSeen)}</p>
+              )}
+            </div>
           </div>
         ),
       },
@@ -143,7 +159,22 @@ function Counterparties({
         header: 'Aliases',
         size: 90,
         minSize: 80,
-        cell: ({ row }) => <span className="text-muted-foreground">{row.original.aliases.length}</span>,
+        cell: ({ row }) =>
+          row.original.aliases.length ? (
+            <details className="text-xs whitespace-normal">
+              <summary className="font-medium text-primary">
+                {row.original.aliases.length}
+                <span className="sr-only"> aliases for {row.original.name}</span>
+              </summary>
+              <ul className="mt-1 space-y-1 text-muted-foreground [overflow-wrap:anywhere]">
+                {row.original.aliases.map((alias) => (
+                  <li key={alias._id}>{alias.alias}</li>
+                ))}
+              </ul>
+            </details>
+          ) : (
+            <span className="text-muted-foreground">0</span>
+          ),
       },
       {
         id: 'defaultCategory',
@@ -156,7 +187,7 @@ function Counterparties({
         minSize: 240,
         cell: ({ row }) => (
           <NativeSelect
-            className="w-full"
+            className={row.original.defaultCategoryId ? 'w-full' : 'w-full text-muted-foreground'}
             aria-label={`Default category for ${row.original.name}`}
             value={row.original.defaultCategoryId ?? ''}
             onChange={(event) =>
@@ -197,9 +228,11 @@ function Counterparties({
           return first === second ? 0 : first > second ? 1 : -1;
         },
         cell: ({ row }) => (
-          <span className="font-heading font-medium">
+          <span className="font-semibold">
+            {!row.original.totalsByCurrency.length && '—'}
             {row.original.totalsByCurrency.map((total) => (
               <span key={total.currency} className="block">
+                <span className="mr-1.5 text-[11px] font-medium text-muted-foreground">{total.currency}</span>
                 {formatMoney(total.moneyOutMinor, total.currency)}
               </span>
             ))}
@@ -211,7 +244,7 @@ function Counterparties({
   );
   const table = useTable({
     features: counterpartyTableFeatures,
-    data: counterparties ?? [],
+    data: onlyUnassigned ? unassigned : (counterparties ?? []),
     columns,
     state: { globalFilter: query, sorting },
     onGlobalFilterChange: (updater) => {
@@ -245,6 +278,8 @@ function Counterparties({
     },
   });
 
+  const matches = table.getRowModel().rows;
+  const visibleRows = matches.slice(0, limit);
   const exportClassifications = () => {
     if (!counterparties || !categories) return;
     downloadJson(`counterparty-classifications-${reportingToday()}.json`, {
@@ -320,12 +355,12 @@ function Counterparties({
     <>
       <PageHeading
         title="Counterparties"
-        description="Set defaults for future imports. Known Myki, Uber, DiDi and Les Mills payment variants also reuse a default when their categories agree."
+        description="Choose a category for each merchant or payer to use on future imports."
         action={
           <div className="flex flex-wrap gap-2">
             <input
               ref={classificationInputRef}
-              className="sr-only"
+              className="hidden"
               type="file"
               accept=".json,application/json"
               onChange={(event) => {
@@ -346,15 +381,39 @@ function Counterparties({
               onClick={() => classificationInputRef.current?.click()}
             >
               {isImporting ? <IconLoader2 className="animate-spin" /> : <IconUpload />}
-              {isImporting ? 'Importing…' : 'Import classifications'}
+              {isImporting ? 'Importing…' : 'Import defaults'}
             </Button>
           </div>
         }
       />
-      <Card>
-        <CardContent className="px-0 pt-0">
-          {counterparties?.length ? (
-            <>
+      {counterparties === undefined || !categories ? (
+        <p role="status">Loading counterparties…</p>
+      ) : counterparties.length ? (
+        <>
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#d6e0d0] bg-[#e8efdf] px-5 py-4">
+            <div className="min-w-0 flex-1 basis-56">
+              <h2 className="font-heading text-xl font-medium tracking-tight">
+                {counterparties.length - unassigned.length} of {counterparties.length} have a default
+              </h2>
+              <div className="mt-3 h-1.5 max-w-sm overflow-hidden rounded-full bg-[#cbdac3]">
+                <div
+                  className="h-full bg-primary"
+                  style={{ width: (1 - unassigned.length / counterparties.length) * 100 + '%' }}
+                />
+              </div>
+            </div>
+            <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+              <input
+                type="checkbox"
+                className="size-4 accent-primary"
+                checked={onlyUnassigned}
+                onChange={(event) => setOnlyUnassigned(event.target.checked)}
+              />
+              Only without a default ({unassigned.length})
+            </label>
+          </div>
+          <Card className="py-0">
+            <CardContent className="px-0">
               <div className="flex flex-col gap-3 border-b p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="relative w-full sm:max-w-sm">
                   <IconSearch
@@ -376,87 +435,161 @@ function Counterparties({
                     : `${table.getFilteredRowModel().rows.length} of ${counterparties.length} counterparties`}
                 </div>
               </div>
-              <Table className="table-fixed" style={{ minWidth: table.getTotalSize() }}>
-                <TableHeader>
-                  {table.getHeaderGroups().map((headerGroup) => (
-                    <TableRow key={headerGroup.id}>
-                      {headerGroup.headers.map((header) => {
-                        const sorted = header.column.getIsSorted();
-                        const numeric = header.column.id === 'transactionCount' || header.column.id === 'moneyOutMinor';
-                        return (
-                          <TableHead
-                            key={header.id}
-                            className={`${header.column.id === 'name' ? 'pl-4' : ''} ${
-                              header.column.id === 'moneyOutMinor' ? 'pr-4' : ''
-                            } ${numeric ? 'text-right' : ''}`}
-                            style={{ width: header.getSize() }}
-                            aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : 'none'}
-                          >
-                            {header.isPlaceholder ? null : (
-                              <button
-                                type="button"
-                                className={`group flex w-full items-center gap-1.5 rounded-sm outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring/50 ${
-                                  numeric ? 'justify-end' : ''
-                                }`}
-                                onClick={header.column.getToggleSortingHandler()}
-                              >
-                                {flexRender(header.column.columnDef.header, header.getContext())}
-                                {sorted === 'asc' ? (
-                                  <IconChevronUp aria-hidden="true" className="size-4" />
-                                ) : sorted === 'desc' ? (
-                                  <IconChevronDown aria-hidden="true" className="size-4" />
-                                ) : (
-                                  <IconArrowsSort
-                                    aria-hidden="true"
-                                    className="size-3.5 text-muted-foreground/60 group-hover:text-primary"
-                                  />
-                                )}
-                              </button>
-                            )}
-                          </TableHead>
+              <div className="lg:hidden">
+                <div className="flex items-center gap-2 border-b bg-muted/60 px-4 py-2">
+                  <NativeSelect
+                    aria-label="Sort counterparties by"
+                    value={sort}
+                    onChange={(event) =>
+                      onTableStateChange({ query, sort: counterpartySortSchema.parse(event.target.value), direction })
+                    }
+                  >
+                    <option value="name">Name</option>
+                    <option value="aliases">Aliases</option>
+                    <option value="defaultCategory">Default category</option>
+                    <option value="transactionCount">Transactions</option>
+                    <option value="moneyOutMinor">Money out</option>
+                  </NativeSelect>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => onTableStateChange({ query, sort, direction: direction === 'asc' ? 'desc' : 'asc' })}
+                  >
+                    <IconArrowsSort />
+                    {direction === 'asc' ? 'Ascending' : 'Descending'}
+                  </Button>
+                </div>
+                {table.getRowModel().rows.length === 0 && (
+                  <p className="p-6 text-sm text-muted-foreground">No matches. Try changing the search or filter.</p>
+                )}
+                <ul className="divide-y">
+                  {visibleRows.map((row) => (
+                    <li key={row.id} className="grid gap-3 p-4">
+                      {row.getVisibleCells().map((cell) => {
+                        const id = cell.column.id;
+                        const content = flexRender(cell.column.columnDef.cell, cell.getContext());
+                        return id === 'name' || id === 'defaultCategory' ? (
+                          <div className="min-w-0" key={id}>
+                            {content}
+                          </div>
+                        ) : (
+                          <div key={id} className="flex items-baseline justify-between gap-3 text-sm">
+                            <span className="text-muted-foreground">
+                              {id === 'moneyOutMinor'
+                                ? 'Money out'
+                                : id === 'transactionCount'
+                                  ? 'Transactions'
+                                  : 'Aliases'}
+                            </span>
+                            <div className="min-w-0 text-right">{content}</div>
+                          </div>
                         );
                       })}
-                    </TableRow>
+                    </li>
                   ))}
-                </TableHeader>
-                <TableBody>
-                  {table.getRowModel().rows.length ? (
-                    table.getRowModel().rows.map((row) => (
-                      <TableRow key={row.id}>
-                        {row.getVisibleCells().map((cell) => {
-                          const numeric = cell.column.id === 'transactionCount' || cell.column.id === 'moneyOutMinor';
+                </ul>
+              </div>
+              <div className="hidden lg:block">
+                <Table className="table-fixed" style={{ minWidth: table.getTotalSize() }}>
+                  <TableHeader>
+                    {table.getHeaderGroups().map((headerGroup) => (
+                      <TableRow key={headerGroup.id}>
+                        {headerGroup.headers.map((header) => {
+                          const sorted = header.column.getIsSorted();
+                          const numeric =
+                            header.column.id === 'transactionCount' || header.column.id === 'moneyOutMinor';
                           return (
-                            <TableCell
-                              key={cell.id}
-                              className={`${cell.column.id === 'name' ? 'pl-4' : ''} ${
-                                cell.column.id === 'moneyOutMinor' ? 'pr-4' : ''
+                            <TableHead
+                              key={header.id}
+                              className={`${header.column.id === 'name' ? 'pl-4' : ''} ${
+                                header.column.id === 'moneyOutMinor' ? 'pr-4' : ''
                               } ${numeric ? 'text-right' : ''}`}
-                              style={{ width: cell.column.getSize() }}
+                              style={{ width: header.getSize() }}
+                              aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : 'none'}
                             >
-                              {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                            </TableCell>
+                              {header.isPlaceholder ? null : (
+                                <button
+                                  type="button"
+                                  className={`group flex w-full items-center gap-1.5 rounded-sm outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring/50 ${
+                                    numeric ? 'justify-end' : ''
+                                  }`}
+                                  onClick={header.column.getToggleSortingHandler()}
+                                >
+                                  {flexRender(header.column.columnDef.header, header.getContext())}
+                                  {sorted === 'asc' ? (
+                                    <IconChevronUp aria-hidden="true" className="size-4" />
+                                  ) : sorted === 'desc' ? (
+                                    <IconChevronDown aria-hidden="true" className="size-4" />
+                                  ) : (
+                                    <IconArrowsSort
+                                      aria-hidden="true"
+                                      className="size-3.5 text-muted-foreground/60 group-hover:text-primary"
+                                    />
+                                  )}
+                                </button>
+                              )}
+                            </TableHead>
                           );
                         })}
                       </TableRow>
-                    ))
-                  ) : (
-                    <TableRow>
-                      <TableCell colSpan={columns.length} className="h-32 text-center text-muted-foreground">
-                        No counterparties match “{query}”.
-                      </TableCell>
-                    </TableRow>
-                  )}
-                </TableBody>
-              </Table>
-            </>
-          ) : (
-            <EmptyState
-              title="No counterparties yet"
-              detail="Distinct merchants and payers are created during import."
-            />
-          )}
-        </CardContent>
-      </Card>
+                    ))}
+                  </TableHeader>
+                  <TableBody>
+                    {table.getRowModel().rows.length ? (
+                      visibleRows.map((row) => (
+                        <TableRow key={row.id}>
+                          {row.getVisibleCells().map((cell) => {
+                            const numeric = cell.column.id === 'transactionCount' || cell.column.id === 'moneyOutMinor';
+                            return (
+                              <TableCell
+                                key={cell.id}
+                                className={`${cell.column.id === 'name' ? 'pl-4' : ''} ${
+                                  cell.column.id === 'moneyOutMinor' ? 'pr-4' : ''
+                                } ${numeric ? 'text-right' : ''}`}
+                                style={{ width: cell.column.getSize() }}
+                              >
+                                {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                              </TableCell>
+                            );
+                          })}
+                        </TableRow>
+                      ))
+                    ) : (
+                      <TableRow>
+                        <TableCell colSpan={columns.length} className="h-32 text-center text-muted-foreground">
+                          No matches. Try changing the search or filter.
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+              {matches.length > limit && (
+                <div className="flex justify-center border-t py-4">
+                  <Button variant="outline" onClick={() => setLimit(limit + 50)}>
+                    Show more ({matches.length - limit} remaining)
+                  </Button>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+          <p className="mt-4 max-w-3xl text-xs leading-5 text-muted-foreground">
+            Totals cover up to 5,000 recent transactions. Variations of Myki, Uber, DiDi and Les Mills can share a
+            default when their categories agree.
+          </p>
+        </>
+      ) : (
+        <Card className="items-center py-10">
+          <EmptyState
+            art="market"
+            title="No counterparties yet"
+            detail="Import a bank statement to start organising your merchants and payers."
+          />
+          <Link to="/imports" className="flex items-center gap-1 font-semibold text-primary hover:underline">
+            Import a statement <IconArrowUpRight className="size-4" />
+          </Link>
+        </Card>
+      )}
     </>
   );
 }

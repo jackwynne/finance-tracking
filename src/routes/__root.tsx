@@ -5,7 +5,9 @@ import { getAuth } from '@workos/authkit-tanstack-react-start';
 import type { ConvexReactClient } from 'convex/react';
 import type { ReactNode } from 'react';
 
+import { buttonVariants } from '@/components/ui/button';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { Brand } from '@/features/finance/brand';
 
 import appCssUrl from '../app.css?url';
 import dmSansCssUrl from '@fontsource-variable/dm-sans/index.css?url';
@@ -37,7 +39,20 @@ export const Route = createRootRouteWithContext<{
     ],
   }),
   component: RootComponent,
-  notFoundComponent: () => <div>Not Found</div>,
+  notFoundComponent: () => (
+    <main className="mx-auto grid min-h-dvh w-full max-w-6xl content-center gap-6 p-5">
+      <Brand />
+      <div className="sound introduction">
+        <div className="sound-copy">
+          <h1 className="font-heading tracking-tight">Page not found</h1>
+          <p className="mt-3 text-sm">This link doesn’t lead to a page in Koru.</p>
+          <a href="/" className={buttonVariants({ className: 'mt-5' })}>
+            Back to overview
+          </a>
+        </div>
+      </div>
+    </main>
+  ),
   beforeLoad: async (ctx) => {
     const auth = await getAuth();
 

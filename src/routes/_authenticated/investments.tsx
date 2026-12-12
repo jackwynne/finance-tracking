@@ -1,15 +1,35 @@
-import { IconChevronRight, IconDownload, IconFileUpload, IconLoader2 } from '@tabler/icons-react';
+import {
+  IconArrowsExchange,
+  IconChartCandle,
+  IconChevronDown,
+  IconChevronRight,
+  IconDownload,
+  IconFileSpreadsheet,
+  IconFileUpload,
+  IconHistory,
+  IconLoader2,
+  IconSearch,
+} from '@tabler/icons-react';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { useMutation, useQuery } from 'convex/react';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { z } from 'zod';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { EmptyState, formatMoney, ImportStat, nzDate, showError, StatusBadge } from '@/features/finance/finance-ui';
+import {
+  EmptyState,
+  formatMoney,
+  ImportStat,
+  nzDate,
+  PageHeading,
+  showError,
+  StatusBadge,
+} from '@/features/finance/finance-ui';
 import { ImportUploadQueue, useImportUploadQueue } from '@/features/finance/import-upload-queue';
 import { ShareHoldings } from '@/features/finance/share-holdings';
 
@@ -32,24 +52,17 @@ function InvestmentsRoute() {
 
   return (
     <>
-      <div className="mb-5">
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Shares</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Track holdings and review investment activity.</p>
-      </div>
-      <nav aria-label="Shares" className="mb-6 flex gap-5 border-b border-border">
+      <PageHeading title="Shares" description="Record holdings, trace changes and review provider files." />
+      <nav aria-label="Shares" className="mb-5 flex flex-wrap gap-1 rounded-xl border bg-card p-1.5">
         {shareViews.map((item) => (
           <Link
             key={item.view}
             to="/investments"
             search={{ view: item.view }}
             aria-current={view === item.view ? 'page' : undefined}
-            className={
-              view === item.view
-                ? '-mb-px border-b-2 border-primary pb-2.5 text-sm font-medium text-foreground'
-                : 'pb-2.5 text-sm font-medium text-muted-foreground hover:text-foreground'
-            }
+            className="flex min-h-10 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted aria-[current=page]:bg-[#e3ebdf] aria-[current=page]:text-[#163e34]"
           >
-            {item.label}
+            <item.icon className="size-4" aria-hidden="true" /> {item.label}
           </Link>
         ))}
       </nav>
@@ -69,10 +82,10 @@ function InvestmentsRoute() {
 }
 
 const shareViews = [
-  { view: 'holdings', label: 'Holdings' },
-  { view: 'activity', label: 'Activity' },
-  { view: 'imports', label: 'Imports' },
-] satisfies Array<{ view: 'holdings' | 'activity' | 'imports'; label: string }>;
+  { view: 'holdings', label: 'Holdings', icon: IconChartCandle },
+  { view: 'activity', label: 'Activity', icon: IconHistory },
+  { view: 'imports', label: 'Imports', icon: IconFileSpreadsheet },
+] as const;
 
 function InvestmentImports({
   queue,
@@ -99,12 +112,17 @@ function InvestmentImports({
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="text-lg font-semibold">Investment CSVs</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Review and commit Smart, Simplicity or Hostplus transaction exports.
-          </p>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#d2ddcd] bg-[#e7eddf] p-4 sm:p-6">
+        <div className="flex min-w-0 items-start gap-4">
+          <span className="hidden size-11 shrink-0 place-items-center rounded-full bg-[#d2e0cb] text-[#205243] sm:grid">
+            <IconFileSpreadsheet aria-hidden="true" className="size-6" />
+          </span>
+          <div>
+            <h2 className="font-heading text-2xl">Investment CSVs</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Upload a Smart, Simplicity or Hostplus transaction export and review its rows.
+            </p>
+          </div>
         </div>
         <input
           ref={fileRef}
@@ -129,7 +147,7 @@ function InvestmentImports({
         onReview={(importId) => onSelectedImportChange(importId)}
         onRetry={queue.retry}
       />
-      <div className="grid gap-6 xl:grid-cols-[340px_1fr]">
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
         <Card>
           <CardHeader>
             <CardTitle>Investment imports</CardTitle>
@@ -139,14 +157,15 @@ function InvestmentImports({
                 : 'Loading imports…'}
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-2">
+          <CardContent className="space-y-1">
             {imports === undefined ? null : imports.length > 0 ? (
               imports.map((item) => (
                 <button
                   type="button"
                   key={item._id}
+                  aria-pressed={selectedId === item._id}
                   onClick={() => onSelectedImportChange(item._id)}
-                  className={`flex w-full items-center gap-3 rounded-lg border p-3 text-left transition ${selectedId === item._id ? 'border-primary bg-primary/5' : 'hover:bg-muted/60'}`}
+                  className={`flex w-full items-center gap-3 rounded-lg border p-3 text-left transition ${selectedId === item._id ? 'border-[#a0b69e] bg-[#ebf1e7]' : 'hover:bg-muted/60'}`}
                 >
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-medium">{item.fileName}</div>
@@ -169,6 +188,7 @@ function InvestmentImports({
             <p className="p-4 text-sm text-muted-foreground">Loading import preview…</p>
           ) : !selected ? (
             <EmptyState
+              art="review"
               title="Choose an investment import"
               detail="Select an earlier import or upload a CSV to review it."
             />
@@ -177,7 +197,7 @@ function InvestmentImports({
               <CardHeader className="border-b">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div>
-                    <CardTitle>{selected.fileName}</CardTitle>
+                    <CardTitle className="wrap-anywhere">{selected.fileName}</CardTitle>
                     <CardDescription>
                       {selected.detectedAccountName ?? 'Detecting investment account'}
                       {selected.dateFrom && selected.dateTo
@@ -221,7 +241,7 @@ function InvestmentImports({
                   </div>
                 )}
                 {selected.totalRows > 0 && (
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <div className="grid grid-cols-2 gap-2 border-y py-3 sm:grid-cols-4">
                     <ImportStat label="New" value={selected.readyRows} />
                     <ImportStat label="Duplicates" value={selected.duplicateRows} />
                     <ImportStat label="Invalid" value={selected.invalidRows} />
@@ -344,63 +364,112 @@ function useInvestmentUploadQueue() {
 
 function InvestmentActivity() {
   const transactions = useQuery(api.investmentImports.listTransactions);
+  const [search, setSearch] = useState('');
+  const visible = transactions?.filter((item) =>
+    [item.account?.name ?? '', item.instrumentCode ?? '', item.transactionType, item.description].some((value) =>
+      value.toLowerCase().includes(search.trim().toLowerCase()),
+    ),
+  );
 
   return (
-    <Card>
-      <CardHeader className="border-b sm:flex sm:flex-row sm:items-center sm:justify-between">
+    <Card className="gap-0 pb-0">
+      <CardHeader className="gap-3 border-b pb-4 sm:flex sm:flex-row sm:items-center sm:justify-between">
         <div>
           <CardTitle>Imported activity</CardTitle>
           <CardDescription>
-            Transactions from investment CSVs. Record a dated holding to include its value in Wealth.
+            Transactions from provider CSVs. Record a dated holding to include its value in Wealth.
           </CardDescription>
         </div>
         <Button nativeButton={false} variant="outline" render={<Link to="/investments" search={{ view: 'imports' }} />}>
-          Review imports
+          <IconFileSpreadsheet /> Review imports
         </Button>
       </CardHeader>
+      {transactions && transactions.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-muted/40 px-4 py-3 sm:px-6">
+          <label className="relative min-w-0 sm:w-64">
+            <IconSearch
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              aria-label="Search investment activity"
+              placeholder="Search activity"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              className="pl-9"
+            />
+          </label>
+          <p className="text-sm text-muted-foreground">
+            {visible?.length} of {transactions.length} loaded transactions
+          </p>
+        </div>
+      )}
       <CardContent className="px-0">
-        {transactions === undefined ? (
-          <p className="p-4 text-sm text-muted-foreground">Loading activity…</p>
-        ) : transactions.length > 0 ? (
-          <div className="max-h-[32rem] overflow-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="pl-4">Date</TableHead>
-                  <TableHead>Account</TableHead>
-                  <TableHead>Investment</TableHead>
-                  <TableHead>Activity</TableHead>
-                  <TableHead className="text-right">Units</TableHead>
-                  <TableHead className="text-right">Price</TableHead>
-                  <TableHead className="pr-4 text-right">Value</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {transactions.map((transaction) => (
-                  <TableRow key={transaction._id}>
-                    <TableCell className="pl-4 text-muted-foreground">{nzDate(transaction.effectiveDate)}</TableCell>
-                    <TableCell>{transaction.account?.name ?? 'Investment account'}</TableCell>
-                    <TableCell className="font-medium">{transaction.instrumentCode ?? 'Fund'}</TableCell>
-                    <TableCell>
-                      <div>{transaction.transactionType}</div>
-                      {transaction.description !== transaction.transactionType && (
-                        <div className="max-w-72 truncate text-xs text-muted-foreground">{transaction.description}</div>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right font-heading">{transaction.units}</TableCell>
-                    <TableCell className="text-right font-heading">
-                      {transaction.unitPrice ? `${transaction.currency} ${transaction.unitPrice}` : '—'}
-                    </TableCell>
-                    <TableCell className="pr-4 text-right font-heading font-semibold">
-                      {formatMoney(transaction.amountMinor, transaction.currency)} {transaction.currency}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+        {visible === undefined ? (
+          <p role="status" className="p-4 text-sm text-muted-foreground">
+            Loading activity…
+          </p>
+        ) : visible.length > 0 ? (
+          <ul aria-label="Investment transactions" className="divide-y">
+            {visible.map((transaction) => (
+              <li key={transaction._id}>
+                <details className="group">
+                  <summary className="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 px-4 py-3 hover:bg-muted/45 group-open:bg-muted/45 sm:gap-x-4 sm:px-6 [&::-webkit-details-marker]:hidden">
+                    <div className="min-w-0 sm:flex sm:items-center sm:gap-3">
+                      <span className="hidden size-8 shrink-0 place-items-center rounded-full bg-[#e8eee4] text-[#246353] sm:grid">
+                        <IconArrowsExchange aria-hidden="true" className="size-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="font-semibold wrap-anywhere">{transaction.transactionType}</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground wrap-anywhere">
+                          {transaction.instrumentCode ?? 'Fund'} / {transaction.account?.name ?? 'Investment account'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-sm font-semibold">
+                        {formatMoney(transaction.amountMinor, transaction.currency)} {transaction.currency}
+                      </p>
+                      <time className="mt-0.5 block text-xs text-muted-foreground" dateTime={transaction.effectiveDate}>
+                        {nzDate(transaction.effectiveDate)}
+                      </time>
+                    </div>
+                    <IconChevronDown
+                      className="size-4 shrink-0 text-muted-foreground group-open:rotate-180"
+                      aria-hidden="true"
+                    />
+                  </summary>
+                  <dl className="grid gap-3 border-t bg-muted/30 px-4 py-3 text-sm sm:grid-cols-3 sm:px-6">
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Units</dt>
+                      <dd className="font-medium">{transaction.units}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Unit price</dt>
+                      <dd className="font-medium">
+                        {transaction.unitPrice ? `${transaction.currency} ${transaction.unitPrice}` : 'Unavailable'}
+                      </dd>
+                    </div>
+                    {transaction.description !== transaction.transactionType && (
+                      <div>
+                        <dt className="text-xs text-muted-foreground">Provider description</dt>
+                        <dd className="font-medium wrap-anywhere">{transaction.description}</dd>
+                      </div>
+                    )}
+                  </dl>
+                </details>
+              </li>
+            ))}
+          </ul>
+        ) : transactions?.length ? (
+          <EmptyState
+            art="review"
+            title="No matching transactions"
+            detail="Search for an investment, account or transaction type."
+          />
         ) : (
           <EmptyState
+            art="market"
             title="No investment transactions yet"
             detail="Upload a supported provider CSV in Imports to see the transactions here."
           />

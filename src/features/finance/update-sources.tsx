@@ -1,4 +1,4 @@
-import { IconFileUpload, IconLoader2 } from '@tabler/icons-react';
+import { IconArchive, IconCopy, IconDownload, IconFileText, IconFileUpload, IconLoader2 } from '@tabler/icons-react';
 import { useAction, useMutation, useQuery } from 'convex/react';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 
 import { api } from '../../../convex/_generated/api';
 import type { Id } from '../../../convex/_generated/dataModel';
-import { showError } from './finance-ui';
+import { EmptyState, showError } from './finance-ui';
 
 export function UpdateSources() {
   const registerText = useMutation(api.updates.registerTextSource);
@@ -61,16 +61,16 @@ export function UpdateSources() {
   }
 
   return (
-    <Card className="mt-5">
-      <CardHeader>
-        <CardTitle>Save purchase emails and other evidence</CardTitle>
-        <CardDescription>
-          Keep an original copy in Koru before asking ChatGPT to prepare updates. Source references belong to your
-          signed-in profile.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-5 lg:grid-cols-2">
-        <div className="space-y-3">
+    <div className="mt-5 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+      <Card className="min-w-0">
+        <CardHeader className="border-b">
+          <IconFileText className="mb-2 size-6 text-primary" aria-hidden="true" />
+          <CardTitle className="text-2xl">Save a source</CardTitle>
+          <CardDescription>
+            Keep purchase emails, statements and supporting documents with your records.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
           <label className="block space-y-1 text-sm">
             <span>Source title</span>
             <Input
@@ -85,7 +85,7 @@ export function UpdateSources() {
             <Textarea
               value={text}
               onChange={(event) => setText(event.target.value)}
-              className="min-h-32"
+              className="min-h-40 bg-[#f4f5ee]"
               placeholder="Paste the dates, instruments, units and trade references from the email."
             />
           </label>
@@ -108,28 +108,39 @@ export function UpdateSources() {
             }}
           />
           <p className="text-xs text-muted-foreground">
-            Text up to 100 KB or a file up to 500 KB. Saving evidence does not add a purchase. Give ChatGPT the original
-            file separately, then ask it to include the saved evidence reference in its proposals.
+            Text up to 100 KB or a file up to 500 KB. To log a purchase, share the original and its saved reference with
+            your agent, then review the proposal in Koru.
           </p>
-        </div>
-        <div className="space-y-3">
-          <h3 className="text-sm font-medium">Recent saved evidence</h3>
+        </CardContent>
+      </Card>
+      <Card className="min-w-0">
+        <CardHeader className="border-b">
+          <IconArchive className="mb-2 size-6 text-primary" aria-hidden="true" />
+          <CardTitle className="text-2xl">Saved evidence</CardTitle>
+          <CardDescription>Open a source to read the original or copy the reference for a proposal.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
           {sources === undefined ? (
             <p role="status" className="text-sm text-muted-foreground">
               Loading evidence...
             </p>
           ) : sources.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No evidence saved yet.</p>
+            <EmptyState
+              art="letter"
+              title="No saved evidence"
+              detail="Save a file or paste text to give a proposal a source you can verify."
+            />
           ) : (
-            <div className="max-h-72 space-y-2 overflow-auto">
+            <div className="max-h-72 divide-y overflow-auto">
               {sources.map((source) => (
                 <button
                   key={source._id}
                   type="button"
                   onClick={() => setSelectedId(source._id)}
-                  className={`block w-full rounded-lg border p-3 text-left text-sm hover:bg-muted/40 ${source._id === selectedId ? 'border-primary' : ''}`}
+                  aria-pressed={source._id === selectedId}
+                  className="block w-full border-l-[3px] border-l-transparent p-3 text-left text-sm hover:bg-muted/40 aria-pressed:border-l-primary aria-pressed:bg-[#e9efe3]"
                 >
-                  <span className="block font-medium">{source.title}</span>
+                  <span className="block break-words font-medium">{source.title}</span>
                   <span className="mt-1 block break-all font-mono text-xs text-muted-foreground">
                     evidence:{source._id}
                   </span>
@@ -143,27 +154,41 @@ export function UpdateSources() {
             </p>
           ) : (
             evidence && (
-              <div className="space-y-2 rounded-lg border p-3">
-                <p className="text-sm font-medium">{evidence.title}</p>
-                <p className="break-all font-mono text-xs">evidence:{selectedId}</p>
-                {evidence.url && (
-                  <a
-                    href={evidence.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="block text-sm text-primary underline"
+              <div className="space-y-3 rounded-xl border border-[#d7e1d2] bg-[#f0f4ea] p-4">
+                <p className="break-words font-heading text-lg font-medium">{evidence.title}</p>
+                <p className="select-all break-all font-mono text-xs">evidence:{selectedId}</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(`evidence:${selectedId}`).then(
+                        () => toast.success('Evidence reference copied.'),
+                        () => toast.error('Select the reference to copy it manually.'),
+                      );
+                    }}
                   >
-                    Download original file
-                  </a>
-                )}
+                    <IconCopy /> Copy reference
+                  </Button>
+                  {evidence.url && (
+                    <Button
+                      variant="outline"
+                      nativeButton={false}
+                      render={<a href={evidence.url} target="_blank" rel="noreferrer" />}
+                    >
+                      <IconDownload /> Download original
+                    </Button>
+                  )}
+                </div>
                 {evidence.text && (
-                  <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words text-xs">{evidence.text}</pre>
+                  <pre className="max-h-48 overflow-auto rounded-lg border bg-card p-3 whitespace-pre-wrap break-words text-xs">
+                    {evidence.text}
+                  </pre>
                 )}
               </div>
             )
           )}
-        </div>
-      </CardContent>
-    </Card>
+        </CardContent>
+      </Card>
+    </div>
   );
 }

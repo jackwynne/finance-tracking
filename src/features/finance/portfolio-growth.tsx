@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { api } from '../../../convex/_generated/api';
 import { combineAssetGrowth } from './asset-growth';
 import { FinanceContributionChart } from './finance-charts';
+import { EmptyState, NativeSelect, nzDate } from './finance-ui';
 
 export function PortfolioGrowth({ asOf, currency }: { asOf: string; currency: string }) {
   const assets = useQuery(api.portfolioPerformance.allAssets, { asOf, reportingCurrency: currency });
@@ -26,26 +27,26 @@ export function PortfolioGrowth({ asOf, currency }: { asOf: string; currency: st
     <Card>
       <CardHeader className="gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <CardTitle>Invested and growth</CardTitle>
+          <CardTitle className="text-2xl">Invested capital and growth</CardTitle>
           <CardDescription>
             Opening value and net contributions, with growth after income, fees and currency movements.
           </CardDescription>
         </div>
         <label className="text-sm">
           Assets
-          <select
+          <NativeSelect
             aria-label="Invested and growth assets"
-            className="mt-1 block max-w-full rounded-md border bg-background px-3 py-2"
+            className="mt-1 block"
             value={selected?.id ?? 'all'}
             onChange={(event) => setChoice(event.target.value)}
           >
-            <option value="all">All assets · {currency}</option>
+            <option value="all">All assets in {currency}</option>
             {assets?.map((asset) => (
               <option key={asset.id} value={asset.id}>
                 {asset.name}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -60,18 +61,20 @@ export function PortfolioGrowth({ asOf, currency }: { asOf: string; currency: st
               </p>
             )}
             {latest && latest.value !== null && (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <dl className="grid gap-3 rounded-xl border border-[#d1dccb] bg-[#e7eddf] px-4 py-4 text-[#163e34] sm:grid-cols-3 sm:gap-5 sm:px-5">
                 {[
                   { label: 'Invested capital', value: latest.capital },
                   { label: 'Growth', value: latest.value - latest.capital },
                   { label: 'Investment value', value: latest.value },
                 ].map((item) => (
                   <div key={item.label}>
-                    <p className="text-xs text-muted-foreground">{item.label}</p>
-                    <p className="font-heading text-xl tabular-nums">{formatValue(item.value)}</p>
+                    <dt className="text-sm text-[#3e5e50]">{item.label}</dt>
+                    <dd className="mt-1 font-heading text-2xl tracking-tight tabular-nums">
+                      {formatValue(item.value)}
+                    </dd>
                   </div>
                 ))}
-              </div>
+              </dl>
             )}
             {rows.length ? (
               <FinanceContributionChart
@@ -80,16 +83,17 @@ export function PortfolioGrowth({ asOf, currency }: { asOf: string; currency: st
                 formatValue={formatValue}
               />
             ) : (
-              <p className="text-sm text-muted-foreground">
-                Contribution amounts and dated valuations are needed to show invested capital and growth. Open History
-                setup below to link an investment ledger and confirm its opening balance.
-              </p>
+              <EmptyState
+                art="market"
+                title="No contribution history"
+                detail="Link an investment ledger and confirm its opening balance in History setup below."
+              />
             )}
             {!selected && rows.length > 0 && (
               <p className="text-xs text-muted-foreground">
                 Combined history starts when every included asset has recorded history. Each asset's latest observation
                 is carried forward between its dates, so totals combine values recorded on different dates. Missing
-                valuations leave gaps. Latest combined observation: {latest?.date ?? 'unavailable'}.
+                valuations leave gaps. {latest && <>Latest combined observation was {nzDate(latest.date)}.</>}
               </p>
             )}
             {selected?.issues.map((issue) => (

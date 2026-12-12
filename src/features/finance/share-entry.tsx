@@ -154,9 +154,9 @@ export function ShareEntry({
           </>
         )}
       </DialogTrigger>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>{existing ? 'Update holding' : 'Add holding'}</DialogTitle>
+          <DialogTitle className="font-heading text-2xl">{existing ? 'Update holding' : 'Add holding'}</DialogTitle>
           <DialogDescription>
             {existing
               ? `${existing.position.instrument} in ${existing.position.account}. Enter the total shares held on the valuation date.`
@@ -183,7 +183,8 @@ export function ShareEntry({
               </Field>
             </div>
           )}
-          <div className="grid grid-cols-2 gap-3">
+          <fieldset className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-3 border-t pt-3">
+            <legend className="pr-3 text-sm font-semibold">Valuation</legend>
             <Field label="Valuation date">
               <Input name="snapshotDate" type="date" required max={today} defaultValue={today} className="min-w-0" />
             </Field>
@@ -197,7 +198,7 @@ export function ShareEntry({
                 placeholder="12.5"
               />
             </Field>
-          </div>
+          </fieldset>
           <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
             <Field label="Valuation method">
               <NativeSelect
@@ -230,15 +231,16 @@ export function ShareEntry({
             </Field>
           </div>
           {preview && (
-            <p className="rounded-lg bg-muted px-3 py-2 text-sm">
-              Total before ownership share <strong className="ml-1 tabular-nums">{preview}</strong>
+            <p className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#d1dccb] bg-[#e7eddf] px-3 py-2 text-sm text-[#163e34]">
+              Total before ownership share{' '}
+              <strong className="font-heading text-lg font-medium tabular-nums">{preview}</strong>
             </p>
           )}
           <Field label="Statement or price source">
             <Input required name="source" maxLength={250} placeholder="Broker statement, exchange or price URL" />
           </Field>
-          <details className="space-y-3 text-sm">
-            <summary className="cursor-pointer text-muted-foreground">Ownership and statement coverage</summary>
+          <details className="space-y-3 rounded-lg border bg-muted/35 p-3 text-sm">
+            <summary className="cursor-pointer font-medium text-foreground">Ownership and statement coverage</summary>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Your ownership, as a percentage">
                 <Input

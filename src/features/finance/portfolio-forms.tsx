@@ -6,15 +6,15 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 
 import { api } from '../../../convex/_generated/api';
-import { showError } from './finance-ui';
+import { NativeSelect, showError } from './finance-ui';
 
 export function PortfolioForms() {
   const savePosition = useMutation(api.portfolio.savePosition);
   const saveRate = useMutation(api.portfolio.saveRate);
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
+    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
       <form
-        className="space-y-3 rounded-lg border p-4"
+        className="min-w-0 space-y-5 rounded-xl border bg-card p-4 sm:p-6"
         onSubmit={(e) => {
           e.preventDefault();
           const form = e.currentTarget;
@@ -40,12 +40,15 @@ export function PortfolioForms() {
             .catch(showError);
         }}
       >
-        <h3 className="font-heading font-semibold">Record a statement or other asset</h3>
-        <p className="text-sm text-muted-foreground">
-          Use a dated statement. For property or another asset without units, enter 0 units and its current value. Enter
-          the total asset value before ownership, then your ownership share. Koru applies that share once.
-        </p>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <h2 className="font-heading text-2xl">Record a dated asset</h2>
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+            Use a dated statement. For property or another asset without units, enter 0 units and its current value.
+            Enter the total asset value and your ownership share.
+          </p>
+        </div>
+        <fieldset className="grid gap-3 border-t pt-3 sm:grid-cols-2">
+          <legend className="pr-3 text-sm font-semibold">Asset and valuation</legend>
           {[
             { name: 'name', label: 'Asset name', placeholder: 'Simplicity KiwiSaver' },
             { name: 'key', label: 'Position identity', placeholder: 'simplicity-kiwisaver' },
@@ -62,38 +65,42 @@ export function PortfolioForms() {
               <Input required name={field.name} type={field.type ?? 'text'} placeholder={field.placeholder} />
             </label>
           ))}
-        </div>
-        <div className="flex flex-wrap gap-4 text-sm">
+        </fieldset>
+        <fieldset className="grid gap-x-5 gap-y-3 border-t pt-3 text-sm sm:grid-cols-2">
+          <legend className="pr-3 font-semibold">Statement coverage</legend>
           <label>
             Currency{' '}
-            <select name="currency" className="rounded border p-2">
+            <NativeSelect name="currency" className="mt-1 block w-full">
               <option>NZD</option>
               <option>AUD</option>
-            </select>
+            </NativeSelect>
           </label>
           <label>
             Coverage basis{' '}
-            <select name="basis" required defaultValue="" className="rounded border p-2">
+            <NativeSelect name="basis" required defaultValue="" className="mt-1 block w-full">
               <option value="">Choose the stated date basis</option>
               <option value="trade">Trade date</option>
               <option value="settlement">Settlement date</option>
-            </select>
+            </NativeSelect>
           </label>
-          <label>
-            <input name="retirement" type="checkbox" /> Retirement savings
-          </label>
-          <label>
-            <input name="debt" type="checkbox" /> Debt, enter positive balance
-          </label>
+
           <label>
             Same-day statement coverage
-            <select name="sameDayCovered" required defaultValue="" className="ml-2 rounded border p-2">
+            <NativeSelect name="sameDayCovered" required defaultValue="" className="mt-1 block w-full">
               <option value="">Unknown, verify before saving</option>
               <option value="included">Includes all activity on this date</option>
               <option value="excluded">Excludes activity on this date</option>
-            </select>
+            </NativeSelect>
           </label>
-        </div>
+          <div className="flex flex-wrap gap-4 self-end pb-1 text-sm">
+            <label className="flex items-start gap-2">
+              <input name="retirement" type="checkbox" className="mt-1 accent-primary" /> Retirement savings
+            </label>
+            <label className="flex items-start gap-2">
+              <input name="debt" type="checkbox" className="mt-1 accent-primary" /> Debt, enter a positive value
+            </label>
+          </div>
+        </fieldset>
         <label className="block space-y-1 text-sm">
           <span>Copied statement or valuation evidence</span>
           <Textarea required name="evidence" />
@@ -105,7 +112,7 @@ export function PortfolioForms() {
         <Button type="submit">Save reviewed position</Button>
       </form>
       <form
-        className="space-y-3 rounded-lg border p-4"
+        className="min-w-0 space-y-5 rounded-xl border bg-card p-4 sm:p-6"
         onSubmit={(e) => {
           e.preventDefault();
           const data = new FormData(e.currentTarget);
@@ -120,31 +127,33 @@ export function PortfolioForms() {
             .catch(showError);
         }}
       >
-        <h3 className="font-heading font-semibold">Add a currency conversion</h3>
-        <p className="text-sm text-muted-foreground">
-          Record how much reporting currency one unit of the source currency buys. Reports use the latest rate on or
-          before their date, up to seven days earlier.
-        </p>
-        <div className="flex gap-3">
+        <div>
+          <h2 className="font-heading text-2xl">Add a currency conversion</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Record how much reporting currency one unit of the source currency buys. Reports use the latest rate on or
+            before their date, up to seven days earlier.
+          </p>
+        </div>
+        <div className="grid grid-cols-2 gap-3 border-t pt-3">
           {['from', 'to'].map((name) => (
             <label key={name} className="text-sm">
               {name === 'from' ? 'From' : 'To'}
-              <select name={name} defaultValue={name === 'from' ? 'AUD' : 'NZD'} className="ml-2 rounded border p-2">
+              <NativeSelect name={name} defaultValue={name === 'from' ? 'AUD' : 'NZD'} className="mt-1 block w-full">
                 <option>NZD</option>
                 <option>AUD</option>
-              </select>
+              </NativeSelect>
             </label>
           ))}
         </div>
-        <label className="block text-sm">
+        <label className="block space-y-1 text-sm">
           Rate date
           <Input required name="date" type="date" />
         </label>
-        <label className="block text-sm">
+        <label className="block space-y-1 text-sm">
           Conversion rate
           <Input required name="rate" placeholder="1.1" />
         </label>
-        <label className="block text-sm">
+        <label className="block space-y-1 text-sm">
           Published source
           <Input required name="source" placeholder="Daily FX source and URL" />
         </label>

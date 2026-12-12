@@ -162,6 +162,7 @@ body {
 
 .sound {
   isolation: isolate;
+  grid-template-columns: minmax(0, 1fr);
   position: relative;
   display: grid;
   align-content: center;
@@ -181,7 +182,8 @@ body {
 }
 
 .sound-copy {
-  width: max-content;
+  width: fit-content;
+  min-width: 0;
   max-width: 100%;
   color: #143e33;
 }
@@ -247,5 +249,197 @@ body {
   }
   .statement-value {
     font-size: clamp(2.25rem, 10.3vw, 3.5rem);
+  }
+}
+
+.workspace {
+  --rail-width: clamp(215px, 16.5vw, 252px);
+  min-height: 100dvh;
+}
+
+.workspace-main {
+  max-width: 1440px;
+  margin-inline: auto;
+  min-width: 0;
+  padding: clamp(1.4rem, 2.6vw, 2.6rem) clamp(1rem, 3.2vw, 3.5rem) 5rem;
+}
+
+.workspace-main:focus {
+  outline: none;
+}
+.koru-rail {
+  background-color: #133e34;
+  color: #fff9eb;
+  flex-direction: column;
+  gap: 0;
+  --ring: #eed09b;
+  --accent: #2f5546;
+  --accent-foreground: #fffaee;
+}
+
+.koru-rail :focus-visible {
+  outline-color: #f7d095;
+}
+.rail-brand {
+  display: flex;
+  align-items: center;
+  padding: clamp(1.1rem, 4vh, 2.5rem) 1.65rem;
+  align-self: start;
+}
+.rail-brand span {
+  color: #fffaed;
+  font-size: 2.1rem;
+}
+.rail-brand img {
+  filter: brightness(0) invert(97%) sepia(12%);
+}
+.route-list {
+  padding: 0 0.9rem;
+  font-size: 0.915rem;
+  font-weight: 500;
+}
+.route-list > div {
+  display: grid;
+  gap: 3px;
+}
+.route-list > div + div {
+  border-top: 1px solid #ffffff24;
+  padding-top: clamp(0.6rem, 1.9vh, 1.5rem);
+  margin-top: clamp(0.6rem, 1.9vh, 1.5rem);
+}
+.route-list a {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  border-radius: 0.6rem;
+  min-height: clamp(2.35rem, 5.1vh, 2.95rem);
+  padding: 0.5rem 0.78rem;
+  color: #e2ebdf;
+  transition: background-color 0.16s;
+}
+.route-list a:hover {
+  background: #ffffff10;
+}
+.route-list a svg {
+  color: #acc7b7;
+}
+.route-list a[aria-current='page'] {
+  background: #f8f0db;
+  color: #143e33;
+  font-weight: 650;
+}
+.route-list a[aria-current='page'] svg {
+  color: currentColor;
+}
+.rail-view {
+  margin-top: auto;
+  height: clamp(4rem, 25vh, 222px);
+  background: url('/ranges.svg') center bottom / 100% auto no-repeat;
+  mask-image: linear-gradient(transparent, black 28%);
+}
+.profile-menu {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.65rem;
+  transition: background-color 0.2s;
+}
+.koru-rail .profile-menu {
+  flex: none;
+  padding: 1.2rem 1.35rem;
+  background: #0b302a;
+}
+.koru-rail .profile-menu:hover {
+  background: #1d4b3e;
+}
+@media (min-width: 80rem) {
+  .workspace {
+    padding-left: var(--rail-width);
+  }
+  .workspace > aside {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: var(--rail-width);
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .workspace-main {
+    padding-inline: clamp(2.1rem, 3vw, 3.5rem);
+  }
+}
+@media (max-width: 639px) {
+  .workspace-main {
+    padding-inline: 1rem;
+  }
+  .workspace-main :where(input, select, textarea):focus {
+    font-size: 1rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}
+.sound.introduction {
+  min-height: clamp(290px, 24vw, 338px);
+  padding-block: clamp(1.8rem, 3vw, 3rem);
+}
+.introduction h1 {
+  font-size: clamp(2.7rem, 4.45vw, 3.8rem);
+  line-height: 1.04;
+}
+.sound.introduction::after {
+  width: 78%;
+  left: auto;
+  background-size: cover;
+  background-position: 66% center;
+  mask-image: linear-gradient(to right, transparent 10%, #000 46%);
+}
+.welcome .statement .statement-value {
+  font-size: clamp(2.3rem, 3.8vw, 3.4rem);
+}
+.welcome .statement-row {
+  padding-block: 1.6rem;
+}
+.welcome .statement .sound-copy h2 {
+  font-family: var(--font-heading);
+  font-size: 1.55rem;
+  letter-spacing: -0.035em;
+}
+@media (max-width: 1023px) {
+  .sound.introduction::after {
+    width: 74%;
+    background-position: 56% center;
+    mask-image: linear-gradient(to right, transparent 23%, black 56%);
+  }
+  .introduction .sound-copy {
+    max-width: 51%;
+  }
+  .introduction h1 {
+    font-size: clamp(2.05rem, 4.6vw, 3rem);
+  }
+}
+@media (max-width: 720px) {
+  .introduction .sound-copy {
+    max-width: 100%;
+  }
+  .introduction h1 {
+    font-size: clamp(1.9rem, 7.5vw, 3rem);
+  }
+  .sound.introduction {
+    padding-bottom: 0;
+  }
+  .sound.introduction::after {
+    width: auto;
+    left: 0;
+    right: 0;
+    margin-top: 0;
+    background-position: 92% center;
+    mask-image: linear-gradient(transparent, black 20%);
   }
 }

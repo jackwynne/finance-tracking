@@ -1,4 +1,13 @@
-import { IconLoader2, IconRefresh } from '@tabler/icons-react';
+import {
+  IconArrowUpRight,
+  IconBuildingBank,
+  IconCopy,
+  IconKey,
+  IconLoader2,
+  IconRefresh,
+  IconShieldCheck,
+  IconSparkles,
+} from '@tabler/icons-react';
 import { useAction, useMutation, useQuery } from 'convex/react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -13,9 +22,9 @@ import { formatUpdateAmount } from './update-files';
 
 export function UpdateConnections() {
   return (
-    <div className="mt-5 grid gap-5 xl:grid-cols-2">
-      <AkahuConnection />
+    <div className="mt-5 grid items-start gap-6 xl:grid-cols-2">
       <ChatGPTConnection />
+      <AkahuConnection />
     </div>
   );
 }
@@ -49,11 +58,14 @@ function AkahuConnection() {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>ANZ NZ through Akahu</CardTitle>
+    <Card className="min-w-0 pt-0">
+      <CardHeader className="pt-5 border-b border-[#e1d7c4] bg-[#f8f0df]">
+        <div className="mb-2 grid size-10 place-items-center rounded-lg bg-[#ecddc1] text-[#78522a]">
+          <IconBuildingBank aria-hidden="true" className="size-5" />
+        </div>
+        <CardTitle className="text-2xl">ANZ NZ bank feed</CardTitle>
         <CardDescription>
-          Use your personal read-only connection. Commonwealth Bank Australia still uses file imports.
+          Read account balances and transactions through Akahu. Use file imports for Commonwealth Bank Australia.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -63,27 +75,29 @@ function AkahuConnection() {
           </p>
         ) : (
           <>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+              <span className="text-sm font-medium">Akahu access</span>
               <StatusBadge status={status.connection?.status ?? 'notConnected'} />
-              <span className="text-sm text-muted-foreground">
-                {status.configured ? 'Server configuration available' : 'Server setup required'}
-              </span>
             </div>
             {!status.configured && (
-              <p className="text-sm text-muted-foreground">
-                {status.reason}{' '}
-                <a href="/setup" className="text-primary underline underline-offset-4">
-                  Follow the setup guide
+              <div className="space-y-2 rounded-lg border border-[#e4d2b8] bg-[#fbf4e6] p-4">
+                <h3 className="font-heading text-lg font-medium">Akahu setup required</h3>
+                <p className="text-sm text-muted-foreground">{status.reason}</p>
+                <a
+                  href="/setup"
+                  className="inline-flex items-center gap-1 text-sm font-semibold text-primary underline-offset-4 hover:underline"
+                >
+                  Open setup guide <IconArrowUpRight className="size-4" />
                 </a>
-                .
-              </p>
+              </div>
             )}
             {status.connection?.status !== 'connected' ? (
-              <div className="space-y-3">
+              <fieldset disabled={!status.configured || busy} className="space-y-3 disabled:opacity-60">
+                <legend className="mb-2 font-heading text-lg font-medium">Confirm account access</legend>
                 <label className="flex items-start gap-2 text-sm">
                   <input
                     type="checkbox"
-                    className="mt-0.5 size-4"
+                    className="mt-0.5 size-4 shrink-0 accent-primary"
                     checked={personalConfirmed}
                     onChange={(event) => setPersonalConfirmed(event.target.checked)}
                   />
@@ -92,7 +106,7 @@ function AkahuConnection() {
                 <label className="flex items-start gap-2 text-sm">
                   <input
                     type="checkbox"
-                    className="mt-0.5 size-4"
+                    className="mt-0.5 size-4 shrink-0 accent-primary"
                     checked={anzConfirmed}
                     onChange={(event) => setAnzConfirmed(event.target.checked)}
                   />
@@ -109,23 +123,27 @@ function AkahuConnection() {
                 >
                   Enable Akahu
                 </Button>
-              </div>
+              </fieldset>
             ) : (
               <>
-                <div className="text-sm text-muted-foreground">
-                  <p>
-                    Last attempt:{' '}
-                    {status.connection.lastAttemptAt
-                      ? new Date(status.connection.lastAttemptAt).toLocaleString()
-                      : 'Never'}
-                  </p>
-                  <p>
-                    Last successful sync:{' '}
-                    {status.connection.lastSuccessfulSyncAt
-                      ? new Date(status.connection.lastSuccessfulSyncAt).toLocaleString()
-                      : 'Never'}
-                  </p>
-                </div>
+                <dl className="grid gap-3 rounded-lg border bg-[#f5f3ea] p-4 sm:grid-cols-2">
+                  <div>
+                    <dt className="text-xs text-muted-foreground">Last attempt</dt>
+                    <dd className="mt-1 text-sm font-medium">
+                      {status.connection.lastAttemptAt
+                        ? new Date(status.connection.lastAttemptAt).toLocaleString()
+                        : 'Never'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">Last successful sync</dt>
+                    <dd className="mt-1 text-sm font-medium">
+                      {status.connection.lastSuccessfulSyncAt
+                        ? new Date(status.connection.lastSuccessfulSyncAt).toLocaleString()
+                        : 'Never'}
+                    </dd>
+                  </div>
+                </dl>
                 <div className="flex flex-wrap gap-2">
                   <Button
                     disabled={busy || Boolean(status.connection.activeRunId)}
@@ -206,7 +224,7 @@ function AkahuConnection() {
             ) : (
               providers.length > 0 && (
                 <div className="space-y-3 border-t pt-4">
-                  <h3 className="text-sm font-medium">Match bank accounts to Koru accounts</h3>
+                  <h3 className="font-heading text-lg font-medium">Match bank accounts to Koru accounts</h3>
                   <p className="text-xs text-muted-foreground">
                     Choose the existing account to preserve imported history. If needed,{' '}
                     <a href="/accounts" className="text-primary underline">
@@ -378,7 +396,7 @@ function BankDuplicate({ row }: { row: Doc<'akahuEvidence'> & { candidates: Arra
 
 function ConnectionValue({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-center justify-between gap-3 border-b py-3">
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-3 py-3 sm:flex-nowrap">
       <div className="min-w-0">
         <p className="text-sm font-medium">{label}</p>
         <p className="mt-1 select-all break-all font-mono text-xs">{value}</p>
@@ -394,7 +412,7 @@ function ConnectionValue({ label, value }: { label: string; value: string }) {
           )
         }
       >
-        Copy
+        <IconCopy /> Copy
       </Button>
     </div>
   );
@@ -417,10 +435,13 @@ function ChatGPTConnection() {
     }
   }
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Connected ChatGPT</CardTitle>
-        <CardDescription>Connect ChatGPT to your Koru profile to read records and draft changes.</CardDescription>
+    <Card className="min-w-0 pt-0">
+      <CardHeader className="pt-5 border-b border-[#d7e1d2] bg-[#e9efe2]">
+        <div className="mb-2 grid size-10 place-items-center rounded-lg bg-[#d8e6d5] text-primary">
+          <IconSparkles aria-hidden="true" className="size-5" />
+        </div>
+        <CardTitle className="text-2xl">ChatGPT</CardTitle>
+        <CardDescription>Read your Koru records and draft changes for review.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {status === undefined ? (
@@ -429,7 +450,10 @@ function ChatGPTConnection() {
           </p>
         ) : (
           <>
-            <StatusBadge status={status.enabled ? 'enabled' : 'disabled'} />
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+              <span className="text-sm font-medium">Koru access</span>
+              <StatusBadge status={status.enabled ? 'enabled' : 'disabled'} />
+            </div>
             {!status.configured && (
               <p className="text-sm text-muted-foreground">
                 {status.reason}{' '}
@@ -439,28 +463,12 @@ function ChatGPTConnection() {
                 .
               </p>
             )}
-            {status.resourceUrl && status.clientId && (
-              <div className="text-sm">
-                <p>
-                  Enable access here, then add Koru in ChatGPT’s developer settings. Choose OAuth with a predefined
-                  client and leave the client secret blank.
-                </p>
-                <ConnectionValue label="MCP server URL" value={status.resourceUrl} />
-                <ConnectionValue label="OAuth client ID" value={status.clientId} />
-                <p className="mt-3 text-muted-foreground">
-                  Sign in with the same Koru account and review the permissions. You can revoke access here at any time.
-                </p>
-              </div>
-            )}
             {status.enabled ? (
               <>
-                <p className="text-sm text-muted-foreground">
-                  ChatGPT can read your Koru financial data and save draft proposals.
-                </p>
-                <label className="flex items-start gap-2 text-sm">
+                <label className="flex items-start gap-2 rounded-lg border border-[#d7e1d2] bg-[#edf3e8] p-4 text-sm">
                   <input
                     type="checkbox"
-                    className="mt-0.5 size-4"
+                    className="mt-0.5 size-4 shrink-0 accent-primary"
                     checked={status.allowApply}
                     disabled={busy}
                     onChange={(event) =>
@@ -473,8 +481,10 @@ function ChatGPTConnection() {
                     }
                   />
                   <span>
-                    Allow ChatGPT to apply and undo update jobs. Applying still requires approval of the exact preview
-                    in Koru.
+                    <span className="block font-semibold">Allow applying and undoing changes</span>
+                    <span className="mt-1 block text-muted-foreground">
+                      Koru still requires your approval for each exact preview.
+                    </span>
                   </span>
                 </label>
                 <Button
@@ -498,12 +508,32 @@ function ChatGPTConnection() {
                 {busy && <IconLoader2 className="animate-spin" />} Enable read and proposal access
               </Button>
             )}
-            <p className="text-xs text-muted-foreground">
-              This connection operates on Koru records. It has no payment or brokerage trading tools.{' '}
-              <a href="/setup" className="text-primary underline underline-offset-4">
-                Setup and monthly steps
-              </a>
-            </p>
+            {status.resourceUrl && status.clientId && (
+              <div className="space-y-3 rounded-xl border border-[#d7e1d2] bg-[#f0f4ea] p-4">
+                <h3 className="flex items-center gap-2 font-heading text-lg font-medium">
+                  <IconKey aria-hidden="true" className="size-4 text-primary" /> Connect in ChatGPT
+                </h3>
+                <ol className="ml-4 list-decimal space-y-1.5 text-sm text-muted-foreground">
+                  <li>Enable read and proposal access here.</li>
+                  <li>
+                    In ChatGPT, add Koru with OAuth and a predefined client. Copy the values below and leave the client
+                    secret blank.
+                  </li>
+                  <li>Sign in with the same Koru account and review the permissions.</li>
+                </ol>
+                <ConnectionValue label="MCP server URL" value={status.resourceUrl} />
+                <ConnectionValue label="OAuth client ID" value={status.clientId} />
+              </div>
+            )}
+            <div className="flex items-start gap-2 border-t pt-4 text-xs text-muted-foreground">
+              <IconShieldCheck aria-hidden="true" className="size-4 shrink-0 text-primary" />
+              <p>
+                ChatGPT has no access to payments or brokerage trading.{' '}
+                <a href="/setup" className="text-primary underline underline-offset-4">
+                  Open setup guide
+                </a>
+              </p>
+            </div>
           </>
         )}
       </CardContent>

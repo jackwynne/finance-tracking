@@ -1,3 +1,4 @@
+import { IconChevronDown } from '@tabler/icons-react';
 import type { FunctionReturnType } from 'convex/server';
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -5,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import type { api } from '../../../convex/_generated/api';
 import { exposureMoney, exposurePercent } from './exposure-format';
 import { FinanceBarChart } from './finance-charts';
+import { EmptyState } from './finance-ui';
 
 type Exposure = FunctionReturnType<typeof api.portfolio.getExposure>;
 
@@ -13,14 +15,14 @@ export function StockExposure({ exposure, currency }: { exposure: Exposure; curr
   return (
     <Card className="mb-6">
       <CardHeader>
-        <CardTitle>Stocks you own through your funds</CardTitle>
+        <CardTitle className="text-2xl">Stocks you own through your funds</CardTitle>
         <CardDescription>
           The same company can appear in several funds. These amounts combine its disclosed weights across your
           investments, using each fund's recorded value.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
-        <div className="grid gap-4 border-y py-4 sm:grid-cols-3">
+        <div className="grid gap-4 rounded-xl border border-[#d1dccb] bg-[#e7eddf] px-4 py-4 text-[#163e34] sm:grid-cols-3">
           <div>
             <p className="text-xs text-muted-foreground">Attributed to disclosed stocks</p>
             <p className="mt-1 font-heading text-xl font-semibold">{exposureMoney(stock.reportedValue, currency)}</p>
@@ -39,10 +41,11 @@ export function StockExposure({ exposure, currency }: { exposure: Exposure; curr
           </div>
         </div>
         {stock.stocks.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Add a dated stock holdings disclosure for each fund through Updates to see which companies account for your
-            investments. Country and industry disclosures do not identify individual stocks.
-          </p>
+          <EmptyState
+            art="market"
+            title="No stock disclosures"
+            detail="Add a dated stock holdings disclosure for each fund in AI updates."
+          />
         ) : (
           <>
             <FinanceBarChart
@@ -57,7 +60,7 @@ export function StockExposure({ exposure, currency }: { exposure: Exposure; curr
             <div className="divide-y">
               {stock.stocks.slice(0, 10).map((row) => (
                 <details key={row.issuerId} className="group py-3">
-                  <summary className="flex cursor-pointer list-none items-start justify-between gap-4 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
                     <div className="min-w-0 flex-1">
                       <p className="font-medium">{row.label}</p>
                       <p className="text-xs text-muted-foreground">
@@ -77,8 +80,12 @@ export function StockExposure({ exposure, currency }: { exposure: Exposure; curr
                           : `${exposurePercent(row.percentOfPortfolioNet)} of whole net wealth`}
                       </p>
                     </div>
+                    <IconChevronDown
+                      className="size-4 shrink-0 text-muted-foreground group-open:rotate-180"
+                      aria-hidden="true"
+                    />
                   </summary>
-                  <div className="mt-3 space-y-3 rounded bg-muted/40 p-3 text-sm">
+                  <div className="mt-3 space-y-3 rounded-lg border bg-muted/40 p-3 text-sm">
                     {row.contributions.map((contribution) => (
                       <div key={contribution.positionId}>
                         <div className="flex flex-wrap justify-between gap-2">
@@ -127,7 +134,7 @@ export function StockExposure({ exposure, currency }: { exposure: Exposure; curr
             amounts and coverage above.
           </p>
         )}
-        <details className="text-sm">
+        <details className="rounded-lg border bg-muted/30 p-3 text-sm">
           <summary className="cursor-pointer font-medium">Disclosure coverage and dates</summary>
           <div className="mt-3 divide-y">
             {stock.sources.map((source) => (

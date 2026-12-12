@@ -1,4 +1,18 @@
-import { IconCopy, IconDownload, IconFileUpload, IconLoader2 } from '@tabler/icons-react';
+import {
+  IconArrowDown,
+  IconChevronRight,
+  IconClipboardCheck,
+  IconCopy,
+  IconDownload,
+  IconFileDescription,
+  IconFileUpload,
+  IconHistory,
+  IconLoader2,
+  IconPlug,
+  IconShieldCheck,
+  IconSparkles,
+  IconStack2,
+} from '@tabler/icons-react';
 import { createFileRoute } from '@tanstack/react-router';
 import { useConvex, useMutation, useQuery } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
@@ -43,6 +57,7 @@ function Updates() {
   const undo = useMutation(api.updates.undo);
   const approveUndo = useMutation(api.updates.reviewUndo);
   const fileRef = useRef<HTMLInputElement>(null);
+  const reviewRef = useRef<HTMLDivElement>(null);
   const [selectedId, setSelectedId] = useState<Id<'updateJobs'> | null>(null);
   const activeId = selectedId ?? jobs?.[0]?._id ?? null;
   const [busy, setBusy] = useState<
@@ -64,6 +79,8 @@ function Updates() {
   const [confirmUndo, setConfirmUndo] = useState(false);
   const [undoPreview, setUndoPreview] = useState<FunctionReturnType<typeof api.updates.prepareUndo> | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const stagedCount = jobs?.filter((job) => job.status === 'staged').length ?? 0;
 
   function selectJob(jobId: Id<'updateJobs'>) {
     setSelectedId(jobId);
@@ -350,239 +367,298 @@ function Updates() {
         title="AI updates"
         description="Prepare changes with an agent and check each proposal before applying it."
       />
-      <nav aria-label="Update tasks" className="mb-6 flex flex-wrap gap-x-6 gap-y-2 border-b">
+      <nav
+        aria-label="Update tasks"
+        className="mb-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border lg:grid-cols-4"
+      >
         {(
           [
-            { id: 'add', name: 'Prepare an update' },
-            { id: 'review', name: 'Review and undo' },
-            { id: 'sources', name: 'Source files' },
-            { id: 'connections', name: 'Connections' },
+            { id: 'add', name: 'Prepare an update', icon: IconSparkles },
+            { id: 'review', name: 'Review and undo', icon: IconClipboardCheck },
+            { id: 'sources', name: 'Source files', icon: IconStack2 },
+            { id: 'connections', name: 'Connections', icon: IconPlug },
           ] as const
-        ).map((item) => (
+        ).map(({ id, name, icon: Icon }) => (
           <button
             type="button"
-            key={item.id}
-            aria-pressed={section === item.id}
-            onClick={() => setSection(item.id)}
-            className="-mb-px border-b-2 border-transparent pb-2 text-sm font-medium text-muted-foreground aria-pressed:border-primary aria-pressed:text-primary"
+            key={id}
+            aria-pressed={section === id}
+            onClick={() => setSection(id)}
+            className="flex min-h-12 items-center gap-1.5 sm:gap-2.5 border-l-[3px] border-l-transparent bg-[#f9f8f2] px-2 py-2 text-left text-[13px] sm:text-sm font-medium text-muted-foreground transition-colors hover:bg-[#e7eee2] focus-visible:outline-offset-[-3px] aria-pressed:border-l-primary aria-pressed:bg-[#dce9d7] aria-pressed:text-primary sm:px-4"
           >
-            {item.name}
-            {item.id === 'review' && jobs?.some((job) => job.status === 'staged')
-              ? ' (' + jobs.filter((job) => job.status === 'staged').length + ')'
-              : ''}
+            <Icon className="size-4 shrink-0" aria-hidden="true" />
+            {name}
+            {id === 'review' && stagedCount > 0 && (
+              <span className="ml-auto rounded-full bg-[#e9dbbe] px-2 py-0.5 text-xs font-semibold text-[#754622]">
+                {stagedCount}
+                <span className="sr-only"> to review</span>
+              </span>
+            )}
           </button>
         ))}
       </nav>
-      {section === 'add' && (
-        <div className="grid gap-5 lg:grid-cols-2">
-          <Card>
-            <CardHeader>
-              <CardTitle>Income and expenses</CardTitle>
-              <CardDescription>
-                Copy the instructions into your agent’s chat and attach receipts or pay records. The instructions
-                include account names, currencies, categories and IDs. They omit balances and transactions.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {displayAccounts?.length === 0 ? (
-                <a href="/accounts" className="text-sm font-medium text-primary underline">
-                  Create an account first
-                </a>
-              ) : (
-                <div className="flex flex-wrap gap-2">
-                  <NativeSelect
-                    aria-label="Accounts to share"
-                    value={accountId ?? ''}
-                    onChange={(event) =>
-                      setAccountId(displayAccounts?.find((item) => item._id === event.target.value)?._id ?? null)
-                    }
-                  >
-                    <option value="">All active accounts</option>
-                    {displayAccounts?.map((item) => (
-                      <option key={item._id} value={item._id}>
-                        {item.name} ({item.currency})
-                      </option>
-                    ))}
-                  </NativeSelect>
-                  <Button
-                    disabled={!displayAccounts?.length || !displayCategories}
-                    onClick={() => void copyInstructions()}
-                  >
-                    <IconCopy />
-                    Copy instructions
-                  </Button>
-                </div>
-              )}
-              <details className="border-t pt-4 text-sm">
-                <summary className="font-semibold">Shares, pricing and transaction reviews</summary>
-                <p className="my-3 text-muted-foreground">
-                  Download a review bundle for your agent. It includes financial records and the format for returning
-                  changes. Finish pending imports first.
-                </p>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="space-y-1 text-sm">
-                    <span className="block">Review task</span>
-                    <NativeSelect
-                      className="w-full"
-                      value={scope}
-                      disabled={busy !== null}
-                      onChange={(event) =>
-                        setScope(
-                          event.target.value === 'portfolio'
-                            ? 'portfolio'
-                            : event.target.value === 'unresolved'
-                              ? 'unresolved'
-                              : 'all',
-                        )
-                      }
-                    >
-                      <option value="all">All transactions</option>
-                      <option value="unresolved">Unresolved categories</option>
-                      <option value="portfolio">Portfolio and fund holdings</option>
-                    </NativeSelect>
-                  </label>
-                  <label className="space-y-1 text-sm">
-                    <span className="block">Account</span>
-                    <NativeSelect
-                      className="w-full"
-                      value={accountId ?? ''}
-                      disabled={busy !== null || scope === 'portfolio'}
-                      onChange={(event) =>
-                        setAccountId(
-                          displayAccounts?.find((account) => account._id === event.target.value)?._id ?? null,
-                        )
-                      }
-                    >
-                      <option value="">All accounts</option>
-                      {displayAccounts?.map((account) => (
-                        <option key={account._id} value={account._id}>
-                          {account.name} · {account._id.slice(-6)}
-                        </option>
-                      ))}
-                    </NativeSelect>
-                  </label>
-                  <label className="space-y-1 text-sm">
-                    <span className="block">From posted date</span>
-                    <Input
-                      type="date"
-                      value={dateFrom}
-                      disabled={busy !== null || scope === 'portfolio'}
-                      onChange={(event) => setDateFrom(event.target.value)}
-                    />
-                  </label>
-                  <label className="space-y-1 text-sm">
-                    <span className="block">To posted date</span>
-                    <Input
-                      type="date"
-                      value={dateTo}
-                      disabled={busy !== null || scope === 'portfolio'}
-                      onChange={(event) => setDateTo(event.target.value)}
-                    />
-                  </label>
-                </div>
-                <Button className="mt-4" onClick={() => void exportBundle()} disabled={busy !== null}>
-                  {busy === 'export' ? <IconLoader2 className="animate-spin" /> : <IconDownload />}{' '}
-                  {busy === 'export'
-                    ? scope === 'portfolio'
-                      ? 'Exporting portfolio...'
-                      : `Exporting ${exportCount} transactions`
-                    : 'Download review bundle'}
-                </Button>
-              </details>
-              <p className="text-sm text-muted-foreground">
-                For an agent with MCP access, use <code>stage_cash_entries</code> for new transactions and{' '}
-                <code>stage_updates</code> for holdings, prices and corrections.{' '}
-                <button type="button" className="text-primary underline" onClick={() => setSection('connections')}>
-                  Manage connections
-                </button>
-              </p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>Preview a proposal</CardTitle>
-              <CardDescription>
-                Paste your agent’s JSON or upload its file. Connected agents send proposals directly to{' '}
-                <button type="button" className="text-primary underline" onClick={() => setSection('review')}>
-                  Review and undo
-                </button>
-                .
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <Textarea
-                aria-label="Proposal JSON"
-                className="min-h-32 font-mono text-xs"
-                placeholder="Paste proposal JSON"
-                value={proposal}
-                onChange={(event) => setProposal(event.target.value)}
-                disabled={busy !== null}
-              />
-              <Button
-                className="mr-2"
-                disabled={busy !== null || !proposal.trim()}
-                onClick={() =>
-                  void uploadProposals(new File([proposal], 'proposal.json', { type: 'application/json' }))
-                }
-              >
-                Preview changes
-              </Button>
-              <input
-                ref={fileRef}
-                type="file"
-                accept=".json"
-                className="hidden"
-                aria-label="Upload JSON proposals"
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  if (file) void uploadProposals(file);
-                }}
-              />
-              <Button variant="outline" disabled={busy !== null} onClick={() => fileRef.current?.click()}>
-                {busy === 'upload' ? <IconLoader2 className="animate-spin" /> : <IconFileUpload />} Upload proposals
-              </Button>
-            </CardContent>
-          </Card>
-        </div>
-      )}
       {error && (
         <div
           role="alert"
-          className="my-5 rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive"
+          className="mb-5 rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive"
         >
           {error}
         </div>
       )}
+      {section === 'add' && (
+        <>
+          <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-[#d9e4d4] bg-[#ecf1e5] px-4 py-4 text-sm sm:px-5">
+            <IconShieldCheck className="size-5 shrink-0 text-primary" aria-hidden="true" />
+            <p className="min-w-0 flex-1">
+              <strong className="font-semibold text-primary">You decide what goes into the ledger.</strong> A proposal
+              becomes a saved preview. Review it before applying.
+            </p>
+            {stagedCount > 0 && (
+              <Button variant="outline" onClick={() => setSection('review')}>
+                {stagedCount} ready to review <IconChevronRight />
+              </Button>
+            )}
+          </div>
+          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
+            <Card className="min-w-0">
+              <CardHeader className="border-b">
+                <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-primary">
+                  <IconFileDescription className="size-4" aria-hidden="true" /> Prepare instructions
+                </div>
+                <CardTitle className="text-2xl">Give your agent the context</CardTitle>
+                <CardDescription>Choose the information your agent needs for this task.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                <section aria-label="Income and expenses" className="space-y-3">
+                  <h3 className="font-heading text-lg font-medium">Income and expenses</h3>
+                  <p className="text-sm text-muted-foreground">
+                    Copy instructions into your agent's chat and attach receipts or pay records. The instructions
+                    include account names, currencies, categories and IDs. They omit balances and transactions.
+                  </p>
+                  {displayAccounts?.length === 0 ? (
+                    <a href="/accounts" className="text-sm font-medium text-primary underline">
+                      Create an account first
+                    </a>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      <NativeSelect
+                        className="h-9 min-w-0"
+                        aria-label="Accounts to share"
+                        value={accountId ?? ''}
+                        onChange={(event) =>
+                          setAccountId(displayAccounts?.find((item) => item._id === event.target.value)?._id ?? null)
+                        }
+                      >
+                        <option value="">All active accounts</option>
+                        {displayAccounts?.map((item) => (
+                          <option key={item._id} value={item._id}>
+                            {item.name} ({item.currency})
+                          </option>
+                        ))}
+                      </NativeSelect>
+                      <Button
+                        disabled={!displayAccounts?.length || !displayCategories}
+                        onClick={() => void copyInstructions()}
+                      >
+                        <IconCopy />
+                        Copy instructions
+                      </Button>
+                    </div>
+                  )}
+                </section>
+                <details className="group rounded-xl border bg-[#f4f3e9] px-4 py-3.5 text-sm">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 font-heading text-lg font-medium [&::-webkit-details-marker]:hidden">
+                    Shares, prices and transaction reviews{' '}
+                    <IconArrowDown
+                      aria-hidden="true"
+                      className="size-4 shrink-0 transition-transform group-open:rotate-180"
+                    />
+                  </summary>
+                  <p className="my-3 text-muted-foreground">
+                    Download a review bundle for your agent. It includes financial records and the format for returning
+                    changes. Finish pending imports first.
+                  </p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="space-y-1 text-sm">
+                      <span className="block">Review task</span>
+                      <NativeSelect
+                        className="w-full"
+                        value={scope}
+                        disabled={busy !== null}
+                        onChange={(event) =>
+                          setScope(
+                            event.target.value === 'portfolio'
+                              ? 'portfolio'
+                              : event.target.value === 'unresolved'
+                                ? 'unresolved'
+                                : 'all',
+                          )
+                        }
+                      >
+                        <option value="all">All transactions</option>
+                        <option value="unresolved">Unresolved categories</option>
+                        <option value="portfolio">Portfolio and fund holdings</option>
+                      </NativeSelect>
+                    </label>
+                    <label className="space-y-1 text-sm">
+                      <span className="block">Account</span>
+                      <NativeSelect
+                        className="w-full"
+                        value={accountId ?? ''}
+                        disabled={busy !== null || scope === 'portfolio'}
+                        onChange={(event) =>
+                          setAccountId(
+                            displayAccounts?.find((account) => account._id === event.target.value)?._id ?? null,
+                          )
+                        }
+                      >
+                        <option value="">All accounts</option>
+                        {displayAccounts?.map((account) => (
+                          <option key={account._id} value={account._id}>
+                            {account.name} · {account._id.slice(-6)}
+                          </option>
+                        ))}
+                      </NativeSelect>
+                    </label>
+                    <label className="space-y-1 text-sm">
+                      <span className="block">From posted date</span>
+                      <Input
+                        type="date"
+                        value={dateFrom}
+                        disabled={busy !== null || scope === 'portfolio'}
+                        onChange={(event) => setDateFrom(event.target.value)}
+                      />
+                    </label>
+                    <label className="space-y-1 text-sm">
+                      <span className="block">To posted date</span>
+                      <Input
+                        type="date"
+                        value={dateTo}
+                        disabled={busy !== null || scope === 'portfolio'}
+                        onChange={(event) => setDateTo(event.target.value)}
+                      />
+                    </label>
+                  </div>
+                  <Button className="mt-4" onClick={() => void exportBundle()} disabled={busy !== null}>
+                    {busy === 'export' ? <IconLoader2 className="animate-spin" /> : <IconDownload />}{' '}
+                    {busy === 'export'
+                      ? scope === 'portfolio'
+                        ? 'Exporting portfolio...'
+                        : `Exporting ${exportCount} transactions`
+                      : 'Download review bundle'}
+                  </Button>
+                </details>
+                <p className="border-t pt-4 text-sm [overflow-wrap:anywhere] text-muted-foreground">
+                  Connected agents can use <code>stage_cash_entries</code> for new transactions and{' '}
+                  <code>stage_updates</code> for holdings, prices and corrections.{' '}
+                  <button type="button" className="text-primary underline" onClick={() => setSection('connections')}>
+                    Manage connections
+                  </button>
+                </p>
+              </CardContent>
+            </Card>
+            <Card className="min-w-0">
+              <CardHeader className="border-b">
+                <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-primary">
+                  <IconClipboardCheck className="size-4" aria-hidden="true" /> Bring back a proposal
+                </div>
+                <CardTitle className="text-2xl">Preview changes</CardTitle>
+                <CardDescription>
+                  Paste your agent's JSON or upload its file. Connected agents send proposals to{' '}
+                  <button type="button" className="text-primary underline" onClick={() => setSection('review')}>
+                    Review and undo
+                  </button>
+                  .
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <label htmlFor="proposal-json" className="block font-medium">
+                  Proposal JSON
+                </label>
+                <Textarea
+                  id="proposal-json"
+                  className="min-h-44 border-[#dbe1d3] bg-[#f3f5ed] font-mono text-xs leading-relaxed sm:min-h-52"
+                  placeholder="Paste proposal JSON"
+                  value={proposal}
+                  onChange={(event) => setProposal(event.target.value)}
+                  disabled={busy !== null}
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    disabled={busy !== null || !proposal.trim()}
+                    onClick={() =>
+                      void uploadProposals(new File([proposal], 'proposal.json', { type: 'application/json' }))
+                    }
+                  >
+                    <IconClipboardCheck /> Preview changes
+                  </Button>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept=".json"
+                    className="hidden"
+                    aria-label="Upload JSON proposals"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      if (file) void uploadProposals(file);
+                    }}
+                  />
+                  <Button variant="outline" disabled={busy !== null} onClick={() => fileRef.current?.click()}>
+                    {busy === 'upload' ? <IconLoader2 className="animate-spin" /> : <IconFileUpload />} Upload JSON
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </>
+      )}
       {section === 'sources' && <UpdateSources />}
       {section === 'connections' && <UpdateConnections />}
       {section === 'review' && (
-        <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-          <Card>
-            <CardHeader>
-              <CardTitle>Saved update jobs</CardTitle>
+        <div className="mt-5 grid items-start gap-6 lg:grid-cols-[minmax(14rem,0.72fr)_minmax(0,1.85fr)]">
+          <Card className="min-w-0 lg:sticky lg:top-5">
+            <CardHeader className="border-b">
+              <CardTitle className="text-xl">Saved proposals</CardTitle>
               <CardDescription>
-                The latest 50 jobs stay available after a reload. Select one to review its preview or download a
-                receipt.
+                {jobs
+                  ? `${stagedCount} waiting for review · ${jobs.length} recent ${jobs.length === 1 ? 'job' : 'jobs'}`
+                  : 'Choose a job to review its details.'}
               </CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className="max-h-[26rem] overflow-y-auto lg:max-h-[68vh]">
               {jobs === undefined ? (
                 <p role="status" className="text-sm text-muted-foreground">
                   Loading jobs...
                 </p>
               ) : jobs.length === 0 ? (
-                <EmptyState title="No update jobs yet" detail="Upload a proposals file to create your first preview." />
+                <div className="pb-4 text-center">
+                  <EmptyState
+                    art="letter"
+                    title="No proposals yet"
+                    detail="Paste or upload a proposal to see the changes your agent suggested."
+                  />
+                  <Button variant="outline" onClick={() => setSection('add')}>
+                    Prepare an update <IconChevronRight />
+                  </Button>
+                </div>
               ) : (
-                <div className="space-y-2">
+                <div className="divide-y">
                   {jobs.map((job) => (
                     <button
                       key={job._id}
                       type="button"
                       disabled={busy !== null}
-                      onClick={() => selectJob(job._id)}
-                      className={`flex w-full flex-col gap-2 rounded-lg border p-3 text-left text-sm hover:bg-muted/50 ${activeId === job._id ? 'border-primary bg-primary/5' : ''}`}
+                      onClick={() => {
+                        selectJob(job._id);
+                        if (window.matchMedia('(max-width: 1023px)').matches) {
+                          reviewRef.current?.focus({ preventScroll: true });
+                          reviewRef.current?.scrollIntoView({ block: 'start' });
+                        }
+                      }}
+                      aria-pressed={activeId === job._id}
+                      className="flex w-full flex-col gap-2 border-l-[3px] border-l-transparent p-3 text-left text-sm hover:bg-muted/50 aria-pressed:border-l-primary aria-pressed:bg-[#e9efe3]"
                     >
-                      <span className="font-medium">{job.title || 'Untitled review'}</span>
+                      <span className="w-full break-words font-semibold">{job.title || 'Untitled review'}</span>
                       <span className="flex flex-wrap items-center justify-between gap-2">
                         <StatusBadge status={job.status} />
                         <span className="text-xs text-muted-foreground">
@@ -595,64 +671,77 @@ function Updates() {
               )}
             </CardContent>
           </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>Review and apply</CardTitle>
-              <CardDescription>
-                Check the reasons and each proposed change. Apply uses the exact preview you reviewed and rechecks
-                record revisions.
-              </CardDescription>
+          <Card
+            ref={reviewRef}
+            tabIndex={-1}
+            aria-label="Proposal details"
+            className="min-w-0 scroll-mt-20 outline-none"
+          >
+            <CardHeader className="border-b">
+              <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <CardTitle className="text-2xl [overflow-wrap:anywhere]">
+                    {preview?.title || 'Review and apply'}
+                  </CardTitle>
+                  <CardDescription>
+                    {preview
+                      ? `${preview.groups.length} change ${preview.groups.length === 1 ? 'group' : 'groups'} · ${new Date(preview.createdAt).toLocaleDateString('en-NZ')}`
+                      : 'Check each change and its reason before applying.'}
+                  </CardDescription>
+                </div>
+                {preview && <StatusBadge status={preview.status} />}
+              </div>
             </CardHeader>
             <CardContent className="space-y-5">
               {!activeId ? (
-                <EmptyState title="Select an update job" detail="Newly uploaded proposals open here automatically." />
+                <EmptyState
+                  art="review"
+                  title="Select an update job"
+                  detail="Newly uploaded proposals open here automatically."
+                />
               ) : preview === undefined ? (
                 <p role="status" className="text-sm text-muted-foreground">
                   Loading preview...
                 </p>
               ) : (
                 <>
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <h3 className="font-medium">{preview.title || 'Untitled review'}</h3>
-                      <p className="mt-1 break-all text-xs text-muted-foreground">Job {preview._id}</p>
-                    </div>
-                    <StatusBadge status={preview.status} />
-                  </div>
                   {preview.status === 'staged' && preview.stale && (
                     <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
                       A record changed after this preview was saved. Download fresh context and ask ChatGPT for a new
                       proposals file. Nothing from this job has been applied.
                     </p>
                   )}
-                  <div className="rounded-lg border p-3 text-sm">
-                    <p>
-                      {preview.groups.length} proposed groups. This job applies all groups together, or changes nothing
-                      if a record conflicts.
-                    </p>
-                    <p className="mt-1 text-muted-foreground">
-                      Check new entries against bank imports. A matching purchase can have a different source ID.
-                    </p>
-                  </div>
+                  {preview.status === 'staged' && (
+                    <div className="flex items-start gap-2 border-l-2 border-[#a68449] bg-[#f8f0df] px-3 py-3 text-sm">
+                      <IconShieldCheck className="mt-0.5 size-4 shrink-0 text-[#825c28]" aria-hidden="true" />
+                      <p>
+                        Koru applies the groups together. A conflict blocks the entire job. Check new entries against
+                        bank imports because the same purchase can have more than one source ID.
+                      </p>
+                    </div>
+                  )}
                   <div className="space-y-3">
                     {preview.groups.map((group, index) => (
-                      <div key={index} className="rounded-lg border p-3">
-                        <p className="text-sm font-medium">
-                          Group {index + 1}: {updateGroupLabel(group.kind)}
-                        </p>
-                        <p className="mt-1 text-sm text-muted-foreground">{group.reason}</p>
+                      <section key={index} className="rounded-xl border p-4 sm:p-5">
+                        <h3 className="flex items-start gap-2 font-heading text-lg font-medium">
+                          <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#e5eddc] font-sans text-xs text-primary">
+                            {index + 1}
+                          </span>
+                          {updateGroupLabel(group.kind)}
+                        </h3>
+                        <p className="mt-2 text-sm break-words text-muted-foreground">{group.reason}</p>
                         <UpdateGroupPreview
                           group={group}
                           job={preview}
                           categories={displayCategories?.flatMap((categoryGroup) => categoryGroup.categories) ?? []}
                           accounts={displayAccounts ?? []}
                         />
-                      </div>
+                      </section>
                     ))}
                   </div>
                   {preview.questions.length > 0 && (
-                    <div className="rounded-lg border p-3">
-                      <h4 className="text-sm font-medium">Questions left unresolved</h4>
+                    <div className="rounded-lg border border-[#ead7b9] bg-[#faf2e3] p-4">
+                      <h3 className="font-heading text-lg font-medium">Questions left unresolved</h3>
                       <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
                         {preview.questions.map((question, index) => (
                           <li key={index}>{question}</li>
@@ -677,38 +766,41 @@ function Updates() {
                     )}
                   </div>
                   {preview.status === 'staged' && (
-                    <div className="space-y-3 border-t pt-4">
+                    <div className="space-y-3 rounded-xl border border-[#d6e3d2] bg-[#edf3e8] p-4 sm:p-5">
+                      <h3 className="font-heading text-xl font-medium">Apply this preview</h3>
                       <label className="flex items-start gap-2 text-sm">
                         <input
                           type="checkbox"
-                          className="mt-0.5 size-4 shrink-0"
+                          className="mt-0.5 size-4 shrink-0 accent-primary"
                           disabled={preview.stale || busy !== null}
                           checked={reviewedHash === preview.previewHash}
                           onChange={(event) => setReviewedHash(event.target.checked ? preview.previewHash : null)}
                         />
                         <span>I reviewed every group and want to apply these exact changes.</span>
                       </label>
-                      <Button
-                        disabled={preview.stale || reviewedHash !== preview.previewHash || busy !== null}
-                        onClick={() => void applyPreview()}
-                      >
-                        {busy === 'apply' && <IconLoader2 className="animate-spin" />} Apply reviewed changes
-                      </Button>
-                      <Button
-                        variant="outline"
-                        disabled={
-                          preview.stale ||
-                          reviewedHash !== preview.previewHash ||
-                          busy !== null ||
-                          preview.reviewedHash === preview.previewHash
-                        }
-                        onClick={() => void approvePreview()}
-                      >
-                        {busy === 'approve' && <IconLoader2 className="animate-spin" />}{' '}
-                        {preview.reviewedHash === preview.previewHash
-                          ? 'Approved for connected ChatGPT'
-                          : 'Approve for connected ChatGPT'}
-                      </Button>
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          disabled={preview.stale || reviewedHash !== preview.previewHash || busy !== null}
+                          onClick={() => void applyPreview()}
+                        >
+                          {busy === 'apply' && <IconLoader2 className="animate-spin" />} Apply reviewed changes
+                        </Button>
+                        <Button
+                          variant="outline"
+                          disabled={
+                            preview.stale ||
+                            reviewedHash !== preview.previewHash ||
+                            busy !== null ||
+                            preview.reviewedHash === preview.previewHash
+                          }
+                          onClick={() => void approvePreview()}
+                        >
+                          {busy === 'approve' && <IconLoader2 className="animate-spin" />}{' '}
+                          {preview.reviewedHash === preview.previewHash
+                            ? 'Approved for connected ChatGPT'
+                            : 'Approve for connected ChatGPT'}
+                        </Button>
+                      </div>
                       <p className="text-xs text-muted-foreground">
                         Approval lets connected ChatGPT apply only this preview when you enable apply access in
                         Connections. You can also apply it directly here.
@@ -716,7 +808,10 @@ function Updates() {
                     </div>
                   )}
                   {preview.status === 'applied' && (
-                    <div className="space-y-3 border-t pt-4">
+                    <div className="space-y-3 rounded-xl border border-[#ead7b9] bg-[#faf2e3] p-4 sm:p-5">
+                      <h3 className="flex items-center gap-2 font-heading text-xl font-medium">
+                        <IconHistory className="size-5" /> Undo changes
+                      </h3>
                       <p className="text-sm text-muted-foreground">
                         Undo removes this job's new transactions from reports, restores previous values and reverses its
                         portfolio changes. Later edits and linked records can block undo.
@@ -803,7 +898,7 @@ function UpdateGroupPreview({
           const account = accounts.find((item) => item._id === entry.accountId);
           const kind = entry.amountMinor.startsWith('-') ? 'Expense' : 'Income';
           return (
-            <li key={entry.sourceId} className="rounded-md bg-muted/40 p-3 text-sm">
+            <li key={entry.sourceId} className="rounded-md border-l-2 border-[#a5bba2] bg-[#f0f3eb] p-3 text-sm">
               <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 font-medium">
                 <span className="min-w-0 break-words">{entry.description}</span>
                 <span className="tabular-nums">{formatUpdateAmount(entry.amountMinor, account?.currency)}</span>
@@ -888,7 +983,7 @@ function UpdateGroupPreview({
             : []),
         ];
         return (
-          <div key={edit.transactionId} className="rounded-md bg-muted/40 p-3 text-sm">
+          <div key={edit.transactionId} className="rounded-md border-l-2 border-[#a5bba2] bg-[#f0f3eb] p-3 text-sm">
             <p className="break-words font-medium">{record?.description ?? edit.transactionId}</p>
             {record && (
               <p className="mt-1 text-xs text-muted-foreground">
@@ -903,7 +998,7 @@ function UpdateGroupPreview({
                   <dd className="min-w-0 break-words">
                     <span className="text-muted-foreground">{change.before}</span>
                     <span aria-label="changes to"> → </span>
-                    <span>{change.after}</span>
+                    <span className="font-semibold text-primary">{change.after}</span>
                   </dd>
                 </div>
               ))}

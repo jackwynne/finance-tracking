@@ -1,4 +1,4 @@
-import { IconPlus } from '@tabler/icons-react';
+import { IconArrowDownLeft, IconArrowUpRight, IconPlus } from '@tabler/icons-react';
 import { useMutation, useQuery } from 'convex/react';
 import type { FunctionReturnType } from 'convex/server';
 import type { FormEvent, ReactNode } from 'react';
@@ -49,10 +49,13 @@ export function CashEntryButton({ kind, label, className, variant }: CashEntryBu
         <IconPlus />
         {label ?? title}
       </DialogTrigger>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg" showCloseButton={!saving}>
+      <DialogContent
+        className="max-h-[calc(100dvh-2rem)] max-w-[calc(100%-1rem)] gap-5 overflow-y-auto rounded-2xl border-t-4 border-t-primary p-5 sm:max-w-lg sm:p-7"
+        showCloseButton={!saving}
+      >
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>To update a balance, record it separately in Accounts.</DialogDescription>
+          <DialogTitle className="font-heading text-2xl font-medium">{title}</DialogTitle>
+          <DialogDescription>This records activity. Record statement balances in Accounts.</DialogDescription>
         </DialogHeader>
         {open && <CashEntryDetails kind={kind} saving={saving} setSaving={setSaving} onSave={() => setOpen(false)} />}
       </DialogContent>
@@ -156,19 +159,49 @@ function CashEntryForm({
     <form className="grid gap-4" onSubmit={(event) => void onSubmit(event)}>
       <fieldset className="grid gap-4" disabled={saving}>
         {!kind && (
-          <CashField label="Type">
-            <NativeSelect
-              value={typeChoice}
-              onChange={(event) => {
-                setTypeChoice(event.target.value === 'income' ? 'income' : 'expense');
+          <fieldset className="grid grid-cols-2 gap-2">
+            <legend className="sr-only">Transaction type</legend>
+            <EntryKindChoice
+              kind="expense"
+              selected={typeChoice === 'expense'}
+              onSelect={() => {
+                setTypeChoice('expense');
                 setCategoryChoice('');
               }}
-            >
-              <option value="expense">Expense</option>
-              <option value="income">Income</option>
-            </NativeSelect>
-          </CashField>
+            />
+            <EntryKindChoice
+              kind="income"
+              selected={typeChoice === 'income'}
+              onSelect={() => {
+                setTypeChoice('income');
+                setCategoryChoice('');
+              }}
+            />
+          </fieldset>
         )}
+        <div className="grid gap-3 rounded-xl border bg-muted/50 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)]">
+          <CashField label={`Amount (${account?.currency ?? newCurrency})`}>
+            <Input
+              name="amount"
+              required
+              inputMode="decimal"
+              maxLength={22}
+              placeholder="0.00"
+              className="h-12 bg-card font-heading text-xl tabular-nums md:text-xl"
+            />
+          </CashField>
+          <CashField label="Date">
+            <Input type="date" name="date" className="h-12 min-w-0 bg-card" required defaultValue={today} />
+          </CashField>
+        </div>
+        <CashField label="Description">
+          <Input
+            name="description"
+            required
+            maxLength={200}
+            placeholder={typeChoice === 'expense' ? 'Groceries' : 'Salary'}
+          />
+        </CashField>
         {accounts.length > 0 && (
           <CashField label="Account">
             <NativeSelect value={accountChoice} onChange={(event) => setAccountChoice(event.target.value)}>
@@ -197,29 +230,6 @@ function CashEntryForm({
             </CashField>
           </div>
         )}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <CashField label={`Amount (${account?.currency ?? newCurrency})`}>
-            <Input
-              name="amount"
-              required
-              inputMode="decimal"
-              maxLength={22}
-              placeholder="0.00"
-              className="tabular-nums"
-            />
-          </CashField>
-          <CashField label="Date">
-            <Input type="date" name="date" required defaultValue={today} />
-          </CashField>
-        </div>
-        <CashField label="Description">
-          <Input
-            name="description"
-            required
-            maxLength={200}
-            placeholder={typeChoice === 'expense' ? 'Groceries' : 'Salary'}
-          />
-        </CashField>
         <CashField label="Category">
           <NativeSelect value={categoryChoice} onChange={(event) => setCategoryChoice(event.target.value)}>
             <option value="">Uncategorized</option>
@@ -236,7 +246,7 @@ function CashEntryForm({
         </CashField>
       </fieldset>
       {error && (
-        <p className="text-destructive" role="alert">
+        <p className="rounded-lg border border-destructive/30 bg-destructive/8 px-3 py-2 text-destructive" role="alert">
           {error}
         </p>
       )}
@@ -247,6 +257,34 @@ function CashEntryForm({
         </Button>
       </DialogFooter>
     </form>
+  );
+}
+
+function EntryKindChoice({
+  kind,
+  selected,
+  onSelect,
+}: {
+  kind: CashEntryKind;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const Icon = kind === 'expense' ? IconArrowUpRight : IconArrowDownLeft;
+  return (
+    <label
+      className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-sm font-medium has-focus-visible:ring-2 has-focus-visible:ring-primary ${selected ? 'border-primary bg-primary/8 text-primary' : 'bg-card'}`}
+    >
+      <input
+        className="sr-only"
+        type="radio"
+        name="transaction-kind"
+        value={kind}
+        checked={selected}
+        onChange={onSelect}
+      />
+      <Icon size={18} aria-hidden="true" />
+      {kind === 'expense' ? 'Expense' : 'Income'}
+    </label>
   );
 }
 
