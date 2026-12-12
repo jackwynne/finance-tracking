@@ -1,46 +1,90 @@
 import { createFileRoute, redirect } from '@tanstack/react-router';
 import { getAuth } from '@workos/authkit-tanstack-react-start';
 
-import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
+import { Brand } from '@/features/finance/brand';
+import { Overview } from '@/features/finance/overview';
+import type { FlowMonths, WealthMonths } from '@/features/finance/overview';
+
+import { reportMonths } from '../../convex/lib/months';
 
 export const Route = createFileRoute('/')({
   component: Welcome,
   loader: async () => {
     const { user } = await getAuth();
-    if (user) throw redirect({ to: '/spending' });
+    if (user) throw redirect({ to: '/dashboard' });
   },
 });
 
+const months = reportMonths('2026-10-31');
+const portfolio = [128350, 130240, 129780, 132510, 136820, 137120, 134810, 138160, 139020, 142880, 141350, 145280];
+const spending = [3760, 4580, 3280, 3180, 3610, 4130, 3020, 3850, 4410, 3920, 3640, 3420];
+const income = [6400, 6850, 6400, 6400, 6900, 6400, 6500, 6750, 6500, 6550, 6500, 6920];
+
+const wealth: WealthMonths = months.map(({ to }, index) => {
+  const cash = 22420 + index * 400,
+    retirement = 30620 + index * 300,
+    debt = 4400 - index * 200;
+  return {
+    to,
+    net: String(portfolio[index]),
+    cash: String(cash),
+    investments: String(portfolio[index] - cash - retirement + debt),
+    retirement: String(retirement),
+    debt: String(debt),
+    unknown: 0,
+    oldest: to,
+    duplicate: false,
+  };
+});
+const flow: FlowMonths = months.map(({ to }, index) => ({
+  to,
+  hasRecords: true,
+  available: true,
+  covered: true,
+  truncated: false,
+  missingFx: 0,
+  incomeMinor: BigInt(income[index] * 100),
+  spendingMinor: BigInt(spending[index] * 100),
+  categories: [
+    { name: 'Housing & bills', amountMinor: 164000n, count: 4 },
+    { name: 'Groceries', amountMinor: 71500n, count: 9 },
+    { name: 'Dining', amountMinor: 47000n, count: 8 },
+    { name: 'Transport', amountMinor: 38500n, count: 6 },
+    { name: 'Other', amountMinor: 21000n, count: 4 },
+  ],
+}));
+
 function Welcome() {
   return (
-    <main className="grid min-h-screen place-items-center bg-[#10241d] p-6 text-white">
-      <div className="max-w-xl text-center">
-        <div className="mx-auto mb-6 grid size-14 place-items-center rounded-2xl bg-[#c8f46a] font-heading text-2xl font-semibold text-[#10241d]">
-          K
+    <div className="min-h-screen bg-[#f4f7fa]">
+      <header className="border-b bg-white">
+        <div className="mx-auto flex h-[74px] max-w-[1344px] items-center justify-between px-4 sm:px-8 lg:px-12">
+          <Brand />
+          <div className="flex items-center gap-2">
+            <a className={buttonVariants({ variant: 'ghost', size: 'lg' })} href="/sign-in">
+              Sign in
+            </a>
+            <a className={buttonVariants({ size: 'lg' })} href="/sign-up">
+              Create account
+            </a>
+          </div>
         </div>
-        <div className="mb-3 font-heading text-xs font-semibold uppercase tracking-[0.22em] text-[#c8f46a]">
-          Personal finance, without the fog
+      </header>
+      <main className="mx-auto max-w-[1344px] px-4 py-6 sm:px-8 sm:py-8 lg:px-12">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-3xl font-semibold tracking-tight">Your finances at a glance</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Track income, expenses and shares. Review your AI agent’s changes before they affect your totals.
+            </p>
+          </div>
+          <span className="rounded-lg border bg-white px-3 py-2 text-sm font-medium text-muted-foreground">
+            Sample data · October 2026
+          </span>
         </div>
-        <h1 className="font-heading text-4xl font-semibold tracking-tight sm:text-6xl">Know where your money goes.</h1>
-        <p className="mx-auto mt-5 max-w-lg text-white/65">
-          Review spending across New Zealand and Australia, see your total asset exposure, and use ChatGPT to prepare
-          updates.
-        </p>
-        <div className="mt-8 flex justify-center gap-3">
-          <Button nativeButton={false} size="lg" render={<a href="/sign-in" />}>
-            Sign in
-          </Button>
-          <Button
-            size="lg"
-            variant="outline"
-            className="border-white/20 bg-white/5 text-white hover:bg-white/10"
-            nativeButton={false}
-            render={<a href="/sign-up" />}
-          >
-            Create account
-          </Button>
-        </div>
-      </div>
-    </main>
+        <Overview sample wealth={wealth} flow={flow} currency="AUD" />
+      </main>
+    </div>
   );
 }

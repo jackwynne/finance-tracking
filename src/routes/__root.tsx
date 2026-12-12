@@ -8,8 +8,7 @@ import type { ReactNode } from 'react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
 import appCssUrl from '../app.css?url';
-import geistMonoCssUrl from '@fontsource-variable/geist-mono/index.css?url';
-import oxaniumCssUrl from '@fontsource-variable/oxanium/index.css?url';
+import dmSansCssUrl from '@fontsource-variable/dm-sans/index.css?url';
 
 export const Route = createRootRouteWithContext<{
   queryClient: QueryClient;
@@ -26,14 +25,13 @@ export const Route = createRootRouteWithContext<{
         content: 'width=device-width, initial-scale=1',
       },
       {
-        title: 'Koru — Personal Finance',
+        title: 'Koru | Personal finance',
       },
     ],
     links: [
       { rel: 'stylesheet', href: appCssUrl },
-      { rel: 'stylesheet', href: oxaniumCssUrl },
-      { rel: 'stylesheet', href: geistMonoCssUrl },
-      { rel: 'icon', href: '/convex.svg' },
+      { rel: 'stylesheet', href: dmSansCssUrl },
+      { rel: 'icon', href: '/koru.svg' },
     ],
   }),
   component: RootComponent,

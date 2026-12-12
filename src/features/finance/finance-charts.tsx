@@ -1,4 +1,4 @@
-import { areaY, barX, barY, defineChart, differenceY, dot } from '@tanstack/charts';
+import { areaY, barX, defineChart, differenceY, dot } from '@tanstack/charts';
 import { Chart } from '@tanstack/charts/react';
 import { scaleBand } from '@tanstack/charts/scales/band';
 import { scaleLinear } from '@tanstack/charts/scales/linear';
@@ -33,34 +33,6 @@ export function FinanceBarChart({
     [rows, formatValue],
   );
   return <Chart definition={definition} height={Math.max(220, rows.length * 36)} ariaLabel={title} />;
-}
-
-export function FinanceMonthlyChart({
-  rows,
-  title,
-  formatValue,
-}: {
-  rows: ReadonlyArray<FinanceChartRow>;
-  title: string;
-  formatValue: (value: number) => string;
-}) {
-  const definition = useMemo(
-    () =>
-      defineChart({
-        marks: [barY(rows, { x: 'label', y: 'value', fill: 'var(--color-primary)' })],
-        scales: {
-          x: { scale: () => scaleBand().padding(0.35) },
-          y: { scale: scaleLinear, nice: true, grid: true, axis: { ticks: { format: formatValue } } },
-        },
-        tooltip: {
-          use: tooltip,
-          format: (point) =>
-            `${point.datum.label}: ${formatValue(point.datum.value)}${point.datum.detail ? ` · ${point.datum.detail}` : ''}`,
-        },
-      }),
-    [rows, formatValue],
-  );
-  return <Chart definition={definition} height={280} ariaLabel={title} />;
 }
 
 export function FinanceObservationChart({

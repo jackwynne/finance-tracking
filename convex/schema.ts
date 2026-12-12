@@ -227,7 +227,7 @@ export default defineSchema({
     voided: v.boolean(),
     reportingKind: v.union(v.literal('standard'), v.literal('transfer'), v.literal('refund')),
     createdByImportId: v.optional(v.id('imports')),
-    origin: v.optional(v.union(v.literal('import'), v.literal('akahu'))),
+    origin: v.optional(v.union(v.literal('import'), v.literal('akahu'), v.literal('manual'), v.literal('assistant'))),
     providerTransactionId: v.optional(v.string()),
   })
     .index('by_ownerId_and_postedDate', ['ownerId', 'postedDate'])

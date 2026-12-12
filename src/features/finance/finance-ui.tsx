@@ -23,12 +23,12 @@ export function nzDate(value: string | undefined) {
   }).format(new Date(`${value}T12:00:00+12:00`));
 }
 
-export function aucklandToday() {
+export function reportingToday(timeZone = 'Pacific/Auckland') {
   const parts = new Intl.DateTimeFormat('en-CA', {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
-    timeZone: 'Pacific/Auckland',
+    timeZone,
   }).formatToParts(new Date());
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? '';
   return `${part('year')}-${part('month')}-${part('day')}`;
@@ -57,23 +57,18 @@ export function StatusBadge({ status }: { status: string }) {
 }
 
 export function PageHeading({
-  eyebrow,
   title,
   description,
   action,
 }: {
-  eyebrow: string;
   title: string;
   description: string;
   action?: ReactNode;
 }) {
   return (
-    <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
       <div>
-        <div className="mb-2 font-heading text-xs font-semibold uppercase tracking-[0.18em] text-primary">
-          {eyebrow}
-        </div>
-        <h1 className="font-heading text-3xl font-semibold tracking-tight md:text-4xl">{title}</h1>
+        <h1 className="font-heading text-3xl font-semibold tracking-tight">{title}</h1>
         <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{description}</p>
       </div>
       {action}

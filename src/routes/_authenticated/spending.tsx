@@ -1,33 +1,29 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { useAction, useQuery } from 'convex/react';
-import type { FunctionReturnType } from 'convex/server';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { FinanceMonthlyChart } from '@/features/finance/finance-charts';
-import { PageHeading } from '@/features/finance/finance-ui';
+import { PageHeading, reportingToday } from '@/features/finance/finance-ui';
+import { reportSearch } from '@/features/finance/report-search';
 import { financeErrorMessage } from '@/lib/finance-error';
 
 import { api } from '../../../convex/_generated/api';
 
-export const Route = createFileRoute('/_authenticated/spending')({ component: Spending });
+export const Route = createFileRoute('/_authenticated/spending')({
+  validateSearch: reportSearch.parse,
+  component: Spending,
+});
 
 function Spending() {
   const profile = useQuery(api.profiles.current, {});
   const timezone = profile?.timezone ?? 'Pacific/Auckland';
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: timezone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date());
-  const part = (kind: string) => parts.find((item) => item.type === kind)?.value ?? '';
-  const today = `${part('year')}-${part('month')}-${part('day')}`;
-  const [month, setMonth] = useState(today.slice(0, 7));
-  const [currencyChoice, setCurrency] = useState<'NZD' | 'AUD' | null>(null);
+  const report = Route.useSearch();
+  const today = reportingToday(timezone);
+  const [month, setMonth] = useState(report.through?.slice(0, 7) ?? today.slice(0, 7));
+  const [currencyChoice, setCurrency] = useState<'NZD' | 'AUD' | null>(report.currency ?? null);
   const currency = currencyChoice ?? (profile?.baseCurrency === 'AUD' ? 'AUD' : 'NZD');
   const refreshRates = useAction(api.fxActions.refresh);
   const [refreshing, setRefreshing] = useState(false);
@@ -43,7 +39,6 @@ function Spending() {
   return (
     <>
       <PageHeading
-        eyebrow="Your cash flow"
         title="Spending"
         description="Booked expenses and refunds, with investment contributions and debt principal shown separately."
       />
@@ -127,6 +122,7 @@ function Spending() {
               detail={`${data.current.transfers} confirmed transfer movements excluded`}
             />
           </div>
+          <MonthlyTrend through={to} currency={currency} />
           <div className="grid gap-6 lg:grid-cols-2">
             <Card>
               <CardHeader>
@@ -192,18 +188,6 @@ function Spending() {
           </div>
           <Card className="mt-6">
             <CardHeader>
-              <CardTitle>Monthly trend</CardTitle>
-              <CardDescription>
-                Prior calendar months alongside the selected period. Missing coverage, rates and read limits remain
-                visible.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <MonthlyTrend month={month} currency={currency} current={data} toDate={to !== lastDay} />
-            </CardContent>
-          </Card>
-          <Card className="mt-6">
-            <CardHeader>
               <CardTitle>Account coverage</CardTitle>
               <CardDescription>
                 Check source dates before treating lower spending as a change in habits.
@@ -267,59 +251,89 @@ function Metric({ title, value, detail }: { title: string; value: string; detail
   );
 }
 
-function MonthlyTrend({
-  month,
-  currency,
-  current,
-  toDate,
-}: {
-  month: string;
-  currency: 'NZD' | 'AUD';
-  current: FunctionReturnType<typeof api.spending.summary>;
-  toDate: boolean;
-}) {
-  const periods = [3, 2, 1].map((offset) => {
-    const date = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 - offset, 1));
-    const from = date.toISOString().slice(0, 10);
-    const to = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
-    return { from, to, currency };
-  });
-  const first = useQuery(api.spending.summary, periods[0]);
-  const second = useQuery(api.spending.summary, periods[1]);
-  const third = useQuery(api.spending.summary, periods[2]);
-  const summaries = [first, second, third, current];
-  const formatValue = (value: number) => new Intl.NumberFormat('en-NZ', { style: 'currency', currency }).format(value);
-  const rows = summaries.flatMap((summary, index) => {
-    if (!summary) return [];
-    const label = summary.current.from.slice(0, 7);
-    const incomplete = !summary.current.complete || summary.coverage.some((account) => account.currentGaps.length > 0);
-    return [
-      {
-        label: `${label}${index === 3 && toDate ? ' to date' : ''}${incomplete ? ' *' : ''}`,
-        value: Number(summary.current.spendingMinor) / 100,
-        detail: incomplete ? 'Incomplete coverage or conversion' : 'Recorded spending',
-      },
-    ];
-  });
-  return (
-    <div className="space-y-4">
-      {summaries.some((summary) => !summary) ? (
-        <p className="text-sm text-muted-foreground">Loading monthly trend...</p>
-      ) : (
-        <FinanceMonthlyChart rows={rows} title={`Monthly recorded spending in ${currency}`} formatValue={formatValue} />
-      )}
-      <p className="text-sm text-muted-foreground">
-        * Incomplete source coverage or conversion. The current month is shown to date. Lower recorded spending may
-        reflect missing statements or fewer days.
+function MonthlyTrend({ through, currency }: { through: string; currency: 'NZD' | 'AUD' }) {
+  const trend = useQuery(api.spending.cashFlowTrend, { through, currency });
+  if (!trend)
+    return (
+      <p className="mb-6" role="status">
+        Loading category trends...
       </p>
-      <div className="grid gap-4 sm:grid-cols-4">
-        {rows.map((row) => (
-          <div key={row.label}>
-            <p className="text-sm text-muted-foreground">{row.label}</p>
-            <p className="font-heading text-lg">{formatValue(row.value)}</p>
+    );
+  const months = trend.slice().reverse();
+  const categories = [...new Set(months.flatMap((row) => row.categories.map((category) => category.name)))];
+  const format = new Intl.NumberFormat('en-AU', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+  const periods = new Intl.DateTimeFormat('en-AU', { month: 'short', year: '2-digit', timeZone: 'UTC' });
+  return (
+    <Card className="mb-6">
+      <CardHeader>
+        <CardTitle>Spending by month in {currency}</CardTitle>
+        <CardDescription>
+          Darker cells show higher spending within each category. The latest month runs through {through}. A star marks
+          months with missing dates, missing exchange rates or a read limit.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {categories.length ? (
+          <div className="overflow-x-auto">
+            <table className="w-full border-separate border-spacing-1 text-right text-xs whitespace-nowrap">
+              <thead>
+                <tr>
+                  <th className="sticky left-0 bg-card py-2 text-left">Category</th>
+                  {months.map((row) => (
+                    <th scope="col" className="min-w-20 p-2" key={row.to}>
+                      {periods.format(new Date(row.to))}
+                      {row.truncated || row.missingFx || !row.covered ? ' *' : ''}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {[...categories, null].map((name) => {
+                  const values = months.map((row) =>
+                    name === null
+                      ? row.spendingMinor
+                      : (row.categories.find((item) => item.name === name)?.amountMinor ?? 0n),
+                  );
+                  const peak = Math.max(1, ...values.map((amount) => Number(amount)));
+                  return (
+                    <tr key={name ?? 'total'} className={name === null ? 'font-bold' : ''}>
+                      <th scope="row" className="sticky left-0 bg-card py-2 pr-4 text-left">
+                        {name ?? 'Total'}
+                      </th>
+                      {months.map((row, i) => (
+                        <td
+                          key={row.to}
+                          className="rounded-sm px-2 py-2.5"
+                          style={{
+                            background:
+                              row.available && values[i] > 0n
+                                ? 'rgb(7 135 120 / ' + (Number(values[i]) / peak) * 0.25 + ')'
+                                : undefined,
+                          }}
+                        >
+                          {row.available ? format.format(Number(values[i]) / 100) : 'N/A'}
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
-        ))}
-      </div>
-    </div>
+        ) : (
+          <p>No spending to show for these 12 months.</p>
+        )}
+        {months.some((row) => row.truncated) && (
+          <p className="mt-3 text-amber-800">
+            The annual report reached a read limit. Check individual months before comparing totals.
+          </p>
+        )}
+        {months.some((row) => row.missingFx) && (
+          <p className="mt-3 text-amber-800">
+            Some entries lack an exchange rate. Select the affected month and refresh exchange rates.
+          </p>
+        )}
+      </CardContent>
+    </Card>
   );
 }

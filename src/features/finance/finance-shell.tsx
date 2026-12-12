@@ -1,129 +1,150 @@
 import {
-  IconChartDonut,
+  IconBook,
+  IconChevronDown,
   IconFileUpload,
   IconLoader2,
   IconLogout,
-  IconPigMoney,
-  IconReceipt2,
+  IconMenu2,
   IconUsers,
   IconWallet,
-  IconBook,
-  IconRefresh,
-  IconWorld,
+  IconSparkles,
 } from '@tabler/icons-react';
-import { Link, Outlet } from '@tanstack/react-router';
+import { Link, Outlet, useLocation } from '@tanstack/react-router';
 import { useAuth } from '@workos/authkit-tanstack-react-start/client';
 import { useMutation, useQuery } from 'convex/react';
-import { useEffect } from 'react';
-import { toast } from 'sonner';
+import { useEffect, useState } from 'react';
 
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu';
 import { Toaster } from '@/components/ui/sonner';
+import { financeErrorMessage } from '@/lib/finance-error';
 
 import { api } from '../../../convex/_generated/api';
+import { Brand } from './brand';
 
 const navigation = [
-  { to: '/spending', label: 'Spending', icon: IconReceipt2 },
-  { to: '/exposure', label: 'Exposure', icon: IconWorld },
-  { to: '/updates', label: 'Updates', icon: IconRefresh },
-  { to: '/setup', label: 'Setup guide', icon: IconBook },
-  { to: '/transactions', label: 'Transactions', icon: IconReceipt2 },
-  { to: '/investments', label: 'Investments', icon: IconPigMoney },
-  { to: '/counterparties', label: 'Counterparties', icon: IconUsers },
+  { to: '/dashboard', label: 'Overview' },
+  { to: '/transactions', label: 'Transactions' },
+  { to: '/spending', label: 'Spending' },
+  { to: '/investments', label: 'Shares' },
+  { to: '/exposure', label: 'Wealth' },
+  { to: '/updates', label: 'AI updates' },
+] as const;
+const tools = [
   { to: '/accounts', label: 'Accounts', icon: IconWallet },
   { to: '/imports', label: 'Imports', icon: IconFileUpload },
+  { to: '/counterparties', label: 'Counterparties', icon: IconUsers },
+  { to: '/setup', label: 'Setup guide', icon: IconBook },
 ] as const;
 
 export function FinanceShell({ userName }: { userName: string }) {
   const { signOut } = useAuth();
   const profile = useQuery(api.profiles.current);
   const ensureProfile = useMutation(api.profiles.ensureCurrent);
+  const [failure, setFailure] = useState('');
+  const path = useLocation({ select: (location) => location.pathname });
+  const tool = tools.find((item) => item.to === path);
 
   useEffect(() => {
-    if (profile !== undefined)
-      void ensureProfile().catch((error) =>
-        toast.error(error instanceof Error ? error.message : 'Could not initialize your profile.'),
-      );
+    if (profile !== undefined) void ensureProfile().catch((error) => setFailure(financeErrorMessage(error)));
   }, [profile, ensureProfile]);
 
-  if (profile === undefined || profile === null) {
+  if (!profile) {
     return (
-      <div className="grid min-h-screen place-items-center bg-[#f6f8f4]">
-        <div className="flex items-center gap-3 text-sm text-muted-foreground">
-          <IconLoader2 className="size-5 animate-spin text-primary" />
-          Preparing your finance workspace…
-        </div>
+      <div className="grid min-h-screen place-items-center bg-[#f4f7fa]">
+        {failure ? (
+          <div role="alert" className="space-y-3 text-sm">
+            <p>{failure}</p>
+            <Button onClick={() => window.location.reload()}>Try again</Button>
+          </div>
+        ) : (
+          <div role="status" className="flex items-center gap-3 text-sm text-muted-foreground">
+            <IconLoader2 className="size-5 animate-spin text-primary" />
+            Loading Koru...
+          </div>
+        )}
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#f5f7f2] text-foreground">
-      <div className="mx-auto flex min-h-screen max-w-[1600px]">
-        <aside className="sticky top-0 hidden h-screen w-64 shrink-0 overflow-y-auto border-r border-black/8 bg-[#10241d] p-5 text-white lg:flex lg:flex-col">
-          <div className="mb-9 flex items-center gap-3">
-            <div className="grid size-10 place-items-center rounded-xl bg-[#c8f46a] text-[#10241d]">
-              <IconChartDonut className="size-5" />
-            </div>
-            <div>
-              <div className="font-heading text-lg font-semibold">Koru</div>
-              <div className="text-xs text-white/55">Personal finance</div>
-            </div>
-          </div>
-          <nav className="space-y-1">
-            {navigation.map((item) => (
+    <div className="min-h-screen bg-[#f4f7fa]">
+      <header className="border-b bg-background">
+        <div className="mx-auto flex h-16 max-w-[1344px] items-center justify-between gap-5 px-4 sm:px-8 lg:h-[74px] lg:px-12">
+          <Link to="/dashboard" aria-label="Koru overview" className="flex">
+            <Brand />
+          </Link>
+          <nav aria-label="Main" className="hidden h-full items-stretch gap-6 lg:flex xl:gap-9">
+            {navigation.map(({ to, label }) => (
               <Link
-                key={item.to}
-                to={item.to}
-                activeOptions={{ exact: true }}
-                className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-white/65 transition hover:bg-white/7 hover:text-white"
-                activeProps={{ className: 'bg-white/12 text-white' }}
+                key={to}
+                to={to}
+                className="flex items-center gap-1.5 border-b-[3px] border-transparent pt-[3px] text-sm font-medium text-muted-foreground hover:text-primary aria-[current=page]:border-primary aria-[current=page]:font-semibold aria-[current=page]:text-primary"
               >
-                <item.icon className="size-4" />
-                {item.label}
+                {to === '/updates' && <IconSparkles className="size-4" />}
+                {label}
               </Link>
             ))}
           </nav>
-          <div className="mt-auto border-t border-white/10 pt-5">
-            <div className="mb-3 truncate text-xs text-white/55">{userName}</div>
-            <Button
-              variant="ghost"
-              className="w-full justify-start text-white/70 hover:bg-white/10 hover:text-white"
-              onClick={() => signOut()}
-            >
-              <IconLogout />
-              Sign out
-            </Button>
+          <div className="flex items-center gap-2 sm:gap-4">
+            <DropdownMenu>
+              <DropdownMenuTrigger className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-primary">
+                <IconMenu2 className="size-5 lg:hidden" />
+                <span className="lg:hidden">Menu</span>
+                <span className="hidden lg:block">{tool?.label ?? 'More'}</span>
+                <IconChevronDown className="hidden size-4 lg:block" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52 p-2">
+                {navigation.map(({ to, label }) => (
+                  <DropdownMenuItem
+                    key={to}
+                    render={<Link to={to} />}
+                    className="py-2 aria-[current=page]:text-primary lg:hidden"
+                  >
+                    {label}
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator className="lg:hidden" />
+                {tools.map(({ to, label, icon: Icon }) => (
+                  <DropdownMenuItem
+                    key={to}
+                    render={<Link to={to} />}
+                    className="gap-3 py-2 aria-[current=page]:text-primary"
+                  >
+                    <Icon />
+                    {label}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                aria-label="Profile menu"
+                className="grid size-9 place-items-center rounded-full bg-[#dfeeea] text-sm font-bold text-primary"
+              >
+                {userName.slice(0, 1).toUpperCase()}
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-60 p-2">
+                <p className="truncate p-2 text-sm">{userName}</p>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem render={<Link to="/setup" />}>Currency and time zone</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => void signOut()}>
+                  <IconLogout /> Sign out
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
-        </aside>
-
-        <main className="min-w-0 flex-1">
-          <header className="sticky top-0 z-20 border-b border-black/7 bg-[#f5f7f2]/90 px-4 py-3 backdrop-blur md:px-8 lg:hidden">
-            <div className="mb-3 flex items-center justify-between">
-              <div className="font-heading font-semibold">Koru</div>
-              <Button variant="ghost" size="icon-sm" onClick={() => signOut()}>
-                <IconLogout />
-              </Button>
-            </div>
-            <div className="flex gap-1 overflow-x-auto pb-1">
-              {navigation.map((item) => (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  activeOptions={{ exact: true }}
-                  className={buttonVariants({ size: 'sm', variant: 'ghost' })}
-                  activeProps={{ className: buttonVariants({ size: 'sm', variant: 'default' }) }}
-                >
-                  {item.label}
-                </Link>
-              ))}
-            </div>
-          </header>
-          <div className="p-4 md:p-8 lg:p-10">
-            <Outlet />
-          </div>
-        </main>
-      </div>
+        </div>
+      </header>
+      <main className="mx-auto max-w-[1344px] px-4 py-6 sm:px-8 sm:py-8 lg:px-12 lg:pb-16">
+        <Outlet />
+      </main>
       <Toaster richColors position="top-right" />
     </div>
   );

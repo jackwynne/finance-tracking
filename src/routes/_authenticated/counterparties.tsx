@@ -39,7 +39,7 @@ import {
   parseCounterpartyClassifications,
 } from '@/features/finance/counterparty-classifications';
 import {
-  aucklandToday,
+  reportingToday,
   EmptyState,
   formatMoney,
   NativeSelect,
@@ -247,7 +247,7 @@ function Counterparties({
 
   const exportClassifications = () => {
     if (!counterparties || !categories) return;
-    downloadJson(`counterparty-classifications-${aucklandToday()}.json`, {
+    downloadJson(`counterparty-classifications-${reportingToday()}.json`, {
       format: counterpartyClassificationFormat,
       version: 1,
       instructions: [
@@ -319,7 +319,6 @@ function Counterparties({
   return (
     <>
       <PageHeading
-        eyebrow="Classification"
         title="Counterparties"
         description="Set defaults for future imports. Known Myki, Uber, DiDi and Les Mills payment variants also reuse a default when their categories agree."
         action={

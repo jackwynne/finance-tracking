@@ -37,9 +37,8 @@ function SetupPage() {
   return (
     <div className="space-y-6">
       <PageHeading
-        eyebrow="Your routine"
         title="Setup guide"
-        description="Start with your files and dated balances. Connect read-only services when their setup is ready."
+        description="Choose your currency and time zone. Add transactions from Overview, balances in Accounts and holdings in Shares."
       />
       <Card>
         <CardHeader>
@@ -105,38 +104,36 @@ function SetupPage() {
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>3. Ask ChatGPT to review spending</CardTitle>
-            <CardDescription>You can use the file workflow before connecting ChatGPT.</CardDescription>
+            <CardTitle>3. Let an agent prepare changes</CardTitle>
+            <CardDescription>You can start without connecting an agent.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-sm leading-6">
             <p>
-              In Updates, download a review pack. Give the pack to ChatGPT outside Koru and use its included
-              instructions. Ask it to use your category definitions, keep manual decisions and leave ambiguous items as
-              questions.
+              In AI updates, choose an account and copy the instructions. Give them to your agent with a receipt or pay
+              record. Paste the JSON it returns and check the proposed amounts and dates against existing transactions.
             </p>
             <p>
-              Upload its proposals in Updates. Read the preview, resolve conflicts, then apply the reviewed job. Keep
-              the receipt. Undo is available while later edits do not conflict.
+              For holdings or corrections, download a review bundle instead. Choose the records you want the agent to
+              review before sharing the file.
             </p>
             <p>
-              For future merchant rules, say “from now on.” For old transactions, ask for the specific records you want
-              changed. A one-off correction does not change future defaults.
+              Use Review and undo to apply a proposal or check a receipt. Later edits and linked bank records can block
+              undo.
             </p>
             <Link to="/updates" className="font-medium text-primary underline">
-              Open Updates
+              Open AI updates
             </Link>
           </CardContent>
         </Card>
         <Card>
           <CardHeader>
             <CardTitle>4. Record everything you own and owe</CardTitle>
-            <CardDescription>Dated statements are the starting point for Exposure.</CardDescription>
+            <CardDescription>Dated statements are the starting point for Wealth.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-sm leading-6">
             <p>
-              Get a dated statement for your Smart holdings, Simplicity KiwiSaver High Growth and Hostplus Indexed High
-              Growth. Record Hostplus in its original AUD. Your screenshot is an undated inventory; do not use its
-              converted total as a current balance.
+              In Shares, enter your units and the price per share or total value on a known date. Record KiwiSaver and
+              superannuation in Wealth under Assets and rates. Keep each statement in its original currency.
             </p>
             <p>
               Use a distinct account and fund identifier for each position. Record statement units, value, date, source
@@ -153,7 +150,7 @@ function SetupPage() {
               debts only if you have them, using your ownership share and a dated valuation.
             </p>
             <Link to="/exposure" className="font-medium text-primary underline">
-              Open Exposure
+              Open Wealth
             </Link>
           </CardContent>
         </Card>
@@ -172,7 +169,7 @@ function SetupPage() {
             </p>
             <p>
               In Spending, refresh published NZD/AUD rates for your selected month and its comparison periods. You can
-              also add sourced daily rates in Exposure. A missing date can use the preceding published rate up to seven
+              also add sourced daily rates in Wealth. A missing date can use the preceding published rate up to seven
               calendar days old. Missing conversions leave the combined total incomplete.
             </p>
             <p>
@@ -192,7 +189,7 @@ function SetupPage() {
               account, fund, date, units, currency and any trade reference. Retain the original evidence.
             </p>
             <p>
-              Review the purchase against the position's statement cutoff in Exposure. Two sources can describe one
+              Review the purchase against the position's statement cutoff in Wealth. Two sources can describe one
               purchase; two identical buys can also be legitimate. Resolve ambiguous matches explicitly.
             </p>
             <p>
@@ -209,10 +206,10 @@ function SetupPage() {
           <CardContent>
             <ol className="list-decimal space-y-2 pl-5 text-sm leading-6">
               <li>Refresh ANZ or import files for both bank accounts.</li>
-              <li>Use confirmed categories, then ask ChatGPT about exceptions in Updates.</li>
+              <li>Use confirmed categories, then ask ChatGPT about exceptions in AI updates.</li>
               <li>Add the purchase email and reconcile any ambiguous evidence.</li>
               <li>Update statement balances and stale prices or breakdowns.</li>
-              <li>Check coverage, FX dates and unresolved values in Spending and Exposure.</li>
+              <li>Check coverage, FX dates and unresolved values in Spending and Wealth.</li>
             </ol>
           </CardContent>
         </Card>
@@ -260,7 +257,7 @@ function SetupPage() {
               . Enable a personal developer-mode connection only when supported by your ChatGPT account.
             </p>
             <p>
-              Configure WorkOS Connect for the Koru MCP resource, then enable access in Updates to bind your existing
+              Configure WorkOS Connect for the Koru MCP resource, then enable access in AI updates to bind your existing
               Koru profile. Add the endpoint in ChatGPT and start with reads and proposals. Review and authorize the
               exact changes in Koru before connected apply or undo. Your bank credentials are never part of this
               connection.
@@ -290,7 +287,7 @@ function SetupPage() {
                 audience and the koru.read, koru.propose and optional koru.apply scopes.
               </p>
               <p>
-                README.md has the exact configuration and plugin command. Enable connections in Updates after server
+                README.md has the exact configuration and plugin command. Enable connections in AI updates after server
                 setup. Disconnect Akahu in Koru to stop its jobs, and revoke the bank consent or token separately in
                 Akahu or ANZ. Deploy backend changes to the intended development environment first.
               </p>

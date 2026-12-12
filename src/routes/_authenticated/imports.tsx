@@ -10,7 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Progress } from '@/components/ui/progress';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
-  aucklandToday,
+  reportingToday,
   EmptyState,
   formatMoney,
   ImportStat,
@@ -88,7 +88,7 @@ function Imports({
 
   async function upload(file: File) {
     if (!/\.(ofx|xlsx)$/i.test(file.name))
-      throw new Error('Choose an OFX or XLSX bank export. Investment CSVs belong on the Investments page.');
+      throw new Error('Choose an OFX or XLSX bank export. Investment CSVs belong on Shares under Imports.');
 
     const url = await generateUrl();
     const response = await fetch(url, {
@@ -109,7 +109,6 @@ function Imports({
   return (
     <>
       <PageHeading
-        eyebrow="Source data"
         title="Imports"
         description="Choose one or several OFX or supported XLSX bank exports. Review the account and duplicates before committing each file. Original files stay available for audit and rollback."
         action={
@@ -253,7 +252,7 @@ function Imports({
                           balance will be added without replacing the newer balance.
                         </p>
                       )}
-                    {selected.balanceDate && selected.balanceDate > aucklandToday() && (
+                    {selected.balanceDate && selected.balanceDate > reportingToday() && (
                       <p className="mt-2 text-muted-foreground">
                         The file gives a future balance date. Reports before that date will use the previous balance.
                       </p>

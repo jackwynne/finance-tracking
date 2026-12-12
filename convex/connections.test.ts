@@ -222,7 +222,7 @@ test('bank financial corrections remain visible and cannot silently invalidate s
   });
 });
 test('verified OAuth JWT and the real streamable HTTP transport serve bound scoped tools', async () => {
-  const { normal, mcp } = await fixture();
+  const { normal, mcp, accountId } = await fixture();
   await normal.mutation(api.mcpConnections.enable, { allowApply: false });
   const keys = await generateKeyPair('RS256', { extractable: true });
   const publicKey = await exportJWK(keys.publicKey);
@@ -264,9 +264,41 @@ test('verified OAuth JWT and the real streamable HTTP transport serve bound scop
   });
   expect(listed.status).toBe(200);
   const tools = await listed.text();
+  expect(tools).toContain('stage_cash_entries');
   expect(tools).toContain('stage_updates');
   expect(tools).not.toContain('apply_updates');
   expect(tools).not.toContain('undo_updates');
+  const staged = await mcp.fetch('/mcp', {
+    method: 'POST',
+    headers: { ...headers, 'MCP-Protocol-Version': '2025-03-26' },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 3,
+      method: 'tools/call',
+      params: {
+        name: 'stage_cash_entries',
+        arguments: {
+          clientKey: 'receipt-01',
+          title: 'Record receipt',
+          reason: 'Extracted from the provided receipt',
+          entries: [
+            {
+              sourceId: 'receipt:01',
+              accountId,
+              postedDate: '2026-10-10',
+              description: 'Groceries',
+              amountMinor: '-3850',
+            },
+          ],
+        },
+      },
+    }),
+  });
+  expect(staged.status).toBe(200);
+  const job = (await normal.query(api.updates.list, {})).at(0);
+  expect(job).toMatchObject({ status: 'staged', groups: [{ kind: 'newTransactions' }] });
+  expect(await staged.text()).toContain(job?._id);
+  expect(await normal.run((ctx) => ctx.db.query('transactions').first())).toBeNull();
   const unauthorized = await mcp.fetch('/mcp', {
     method: 'POST',
     headers: { ...headers, Authorization: 'Bearer not-a-jwt' },

@@ -1,14 +1,28 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useMutation, usePaginatedQuery, useQuery } from 'convex/react';
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { z } from 'zod';
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { CashEntryButton } from '@/features/finance/cash-entry';
 import { EmptyState, formatMoney, NativeSelect, nzDate, PageHeading, showError } from '@/features/finance/finance-ui';
 
 import { api } from '../../../convex/_generated/api';
+import type { Doc } from '../../../convex/_generated/dataModel';
 
 export const Route = createFileRoute('/_authenticated/transactions')({
   validateSearch: z.object({
@@ -56,11 +70,12 @@ function Transactions({
   const selectedCategoryId = categories
     ?.flatMap((group) => group.categories)
     .find((category) => category._id === categoryId)?._id;
+  const filters = { accountId: selectedAccountId, categoryId: selectedCategoryId };
+  const waitingForFilters = (accountId && accounts === undefined) || (categoryId && categories === undefined);
+  const invalidFilter = Boolean((accountId && !selectedAccountId) || (categoryId && !selectedCategoryId));
   const { results, status, loadMore } = usePaginatedQuery(
     api.finance.listTransactions,
-    (accountId && !selectedAccountId) || (categoryId && !selectedCategoryId)
-      ? 'skip'
-      : { accountId: selectedAccountId, categoryId: selectedCategoryId },
+    invalidFilter ? 'skip' : filters,
     { initialNumItems: 50 },
   );
   const flatCategories =
@@ -68,9 +83,9 @@ function Transactions({
   return (
     <>
       <PageHeading
-        eyebrow="Ledger"
         title="Transactions"
-        description="Review every settled transaction, classify it, and preserve the original bank record underneath."
+        description="Record income and expenses, or review activity from your bank accounts."
+        action={<CashEntryButton />}
       />
       <Card>
         <CardHeader className="border-b sm:flex sm:flex-row sm:items-center sm:justify-between">
@@ -89,7 +104,7 @@ function Transactions({
               Checked changes also set the counterparty default. Other existing transactions keep their categories.
             </p>
           </div>
-          <div className="mt-3 flex gap-2 sm:mt-0">
+          <div className="mt-3 flex flex-wrap gap-2 sm:mt-0">
             <NativeSelect
               aria-label="Filter by account"
               value={accountId}
@@ -126,7 +141,7 @@ function Transactions({
                   <TableHead>Account</TableHead>
                   <TableHead>Category</TableHead>
                   <TableHead className="text-right">Amount</TableHead>
-                  <TableHead className="pr-4 text-right">Report</TableHead>
+                  <TableHead className="pr-4 text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -135,9 +150,17 @@ function Transactions({
                     <TableCell className="pl-4 text-muted-foreground">{nzDate(transaction.postedDate)}</TableCell>
                     <TableCell>
                       <div className="font-medium">{transaction.counterparty?.name ?? transaction.rawDescription}</div>
-                      <div className="max-w-72 truncate text-xs text-muted-foreground">
-                        {transaction.rawDescription}
-                      </div>
+                      {transaction.counterparty?.name !== transaction.rawDescription && transaction.counterparty && (
+                        <div className="max-w-72 truncate text-xs text-muted-foreground">
+                          {transaction.rawDescription}
+                        </div>
+                      )}
+                      {transaction.origin === 'assistant' && (
+                        <div className="text-xs text-muted-foreground">AI update</div>
+                      )}
+                      {transaction.origin === 'manual' && (
+                        <div className="text-xs text-muted-foreground">Manual entry</div>
+                      )}
                     </TableCell>
                     <TableCell>{transaction.account?.name}</TableCell>
                     <TableCell>
@@ -180,13 +203,25 @@ function Transactions({
                       >
                         {transaction.excluded ? 'Include' : 'Exclude'}
                       </Button>
+                      {transaction.origin === 'manual' && <RemoveCashEntryButton transaction={transaction} />}
                     </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
+          ) : waitingForFilters || (!invalidFilter && status === 'LoadingFirstPage') ? (
+            <p className="p-6 text-sm text-muted-foreground" role="status">
+              Loading transactions…
+            </p>
           ) : (
-            <EmptyState title="No transactions yet" detail="Upload an OFX or Excel export from the Imports screen." />
+            <EmptyState
+              title={accountId || categoryId ? 'No matching transactions' : 'No transactions yet'}
+              detail={
+                accountId || categoryId
+                  ? 'Choose a different account or category.'
+                  : 'Add a transaction here or upload a bank statement on the Imports page.'
+              }
+            />
           )}
           {status === 'CanLoadMore' && (
             <div className="border-t p-4 text-center">
@@ -198,5 +233,60 @@ function Transactions({
         </CardContent>
       </Card>
     </>
+  );
+}
+
+function RemoveCashEntryButton({
+  transaction,
+}: {
+  transaction: Pick<Doc<'transactions'>, '_id' | 'amountMinor' | 'currency' | 'postedDate' | 'rawDescription'>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const voidEntry = useMutation(api.finance.voidCashEntry);
+
+  async function remove() {
+    if (removing) return;
+    setRemoving(true);
+    try {
+      await voidEntry({ transactionId: transaction._id });
+      setOpen(false);
+      toast.success('Transaction removed.');
+    } catch (error) {
+      showError(error);
+    } finally {
+      setRemoving(false);
+    }
+  }
+
+  return (
+    <AlertDialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!removing) setOpen(nextOpen);
+      }}
+    >
+      <AlertDialogTrigger
+        render={<Button size="xs" variant="ghost" />}
+        aria-label={`Remove ${transaction.rawDescription}`}
+      >
+        Remove
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Remove this transaction?</AlertDialogTitle>
+          <AlertDialogDescription>
+            {transaction.rawDescription}, {formatMoney(transaction.amountMinor, transaction.currency)} on{' '}
+            {nzDate(transaction.postedDate)}. This will remove it from your activity and spending reports.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={removing}>Cancel</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" disabled={removing} onClick={() => void remove()}>
+            {removing ? 'Removing…' : 'Remove transaction'}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

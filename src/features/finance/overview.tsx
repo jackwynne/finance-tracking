@@ -1,0 +1,469 @@
+import {
+  IconArrowDownRight,
+  IconArrowUpRight,
+  IconBuildingBank,
+  IconChartLine,
+  IconChevronRight,
+  IconCreditCard,
+  IconPigMoney,
+  IconWallet,
+} from '@tabler/icons-react';
+import { Link } from '@tanstack/react-router';
+import type { FunctionReturnType } from 'convex/server';
+import type { ReactNode } from 'react';
+import { useState } from 'react';
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+
+import type { api } from '../../../convex/_generated/api';
+import { nzDate } from './finance-ui';
+
+export type WealthMonths = FunctionReturnType<typeof api.portfolio.wealthTrend>;
+export type FlowMonths = FunctionReturnType<typeof api.spending.cashFlowTrend>;
+type Report = { wealth: WealthMonths; flow: FlowMonths; currency: 'AUD' | 'NZD'; sample?: boolean };
+const monthName = (to: string) => new Date(to).toLocaleString('en-AU', { timeZone: 'UTC', month: 'short' });
+const compact = new Intl.NumberFormat('en-AU', { notation: 'compact', maximumFractionDigits: 2 });
+const axis = { axisLine: false, tickLine: false, tick: { fill: '#617589', fontSize: 12 }, tickMargin: 9 };
+const chartMargin = { top: 10, left: 0, right: 15, bottom: 5 };
+const colors = { income: '#078778', expense: '#6578d6', retirement: '#d7a249', debt: '#cb6258' };
+
+function Details({
+  to,
+  children,
+  search,
+}: {
+  to: '/exposure' | '/spending' | '/investments' | '/accounts' | '/imports' | '/updates';
+  children: ReactNode;
+  search?: { through: string; currency: 'AUD' | 'NZD' };
+}) {
+  return (
+    <Link
+      className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
+      to={to}
+      search={search}
+    >
+      {children}
+      <IconChevronRight className="size-4" />
+    </Link>
+  );
+}
+
+function Hint({ children }: { children: ReactNode }) {
+  return <div className="space-y-1 rounded-lg bg-[#142b40] px-3 py-2 text-sm text-white shadow-md">{children}</div>;
+}
+
+function WealthChart({ rows, format }: { rows: WealthMonths; format: (value: number) => string }) {
+  const points = rows.map((row) => {
+    const amount = row.net === null ? null : Number(row.net);
+    const partial = row.unknown > 0 || row.duplicate;
+    return { ...row, amount, complete: partial ? null : amount, partial: partial ? amount : null };
+  });
+  const numbers = points.flatMap((point) => (point.amount === null ? [] : [point.amount]));
+  const low = Math.min(...numbers),
+    high = Math.max(...numbers);
+  const minimumSpan = Math.max(1, Math.abs(high) * 0.06, Math.abs(low) * 0.06);
+  const padding = Math.max(0, (minimumSpan - (high - low)) / 2);
+
+  return (
+    <ResponsiveContainer width="100%" height={206} minWidth={0}>
+      <AreaChart data={points} margin={chartMargin} title="Recorded net worth by month">
+        <defs>
+          <linearGradient id="wealth-fill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#18b69e" stopOpacity={0.26} />
+            <stop offset="100%" stopColor="#18b69e" stopOpacity={0.02} />
+          </linearGradient>
+        </defs>
+        <CartesianGrid vertical={false} stroke="#dce5eb" strokeDasharray="3 4" />
+        <XAxis {...axis} dataKey="to" tickFormatter={monthName} minTickGap={12} />
+        <YAxis
+          {...axis}
+          width="auto"
+          tickCount={4}
+          domain={padding > 0 ? [low - padding, high + padding] : ['auto', 'auto']}
+          tickFormatter={(value) => compact.format(value)}
+        />
+        <Tooltip
+          isAnimationActive={false}
+          content={({ label }) => {
+            const point = points.find((item) => item.to === label);
+            if (!point) return null;
+            return (
+              <Hint>
+                <div>{nzDate(point.to)}</div>
+                <strong>{point.amount === null ? 'No valuation' : format(point.amount)}</strong>
+                {(point.unknown > 0 || point.duplicate) && <div>Partial valuation</div>}
+                {point.oldest && point.oldest !== point.to && <div>Oldest value {nzDate(point.oldest)}</div>}
+              </Hint>
+            );
+          }}
+        />
+        <Area
+          dataKey="complete"
+          type="linear"
+          baseValue="dataMin"
+          fill="url(#wealth-fill)"
+          stroke={colors.income}
+          strokeWidth={3}
+          isAnimationActive={false}
+          dot={{ r: 3.5, fill: 'white', strokeWidth: 2 }}
+          activeDot={{ r: 5 }}
+        />
+
+        <Area
+          dataKey="partial"
+          type="linear"
+          stroke="none"
+          fill="none"
+          isAnimationActive={false}
+          dot={{ r: 4, fill: '#cb8215', stroke: 'white', strokeWidth: 1 }}
+          activeDot={{ r: 5 }}
+        />
+      </AreaChart>
+    </ResponsiveContainer>
+  );
+}
+
+function FlowChart({ rows, format }: { rows: FlowMonths; format: (value: number) => string }) {
+  const bars = rows.map((row) => ({
+    ...row,
+    income: row.available ? Number(row.incomeMinor) / 100 : null,
+    spending: row.available ? Number(row.spendingMinor) / 100 : null,
+  }));
+  return (
+    <ResponsiveContainer width="100%" height={210} minWidth={0}>
+      <BarChart data={bars} margin={chartMargin} barGap={3} barCategoryGap="22%" title="Income and spending by month">
+        <CartesianGrid vertical={false} stroke="#dce5eb" strokeDasharray="3 4" />
+        <XAxis {...axis} dataKey="to" tickFormatter={monthName} minTickGap={12} />
+        <YAxis {...axis} width="auto" tickCount={4} tickFormatter={(value) => compact.format(value)} />
+        <Tooltip
+          cursor={{ fill: '#f1f6f7' }}
+          isAnimationActive={false}
+          content={({ label }) => {
+            const bar = bars.find((item) => item.to === label);
+            if (!bar || bar.income === null || bar.spending === null) return null;
+            return (
+              <Hint>
+                <strong>Through {nzDate(bar.to)}</strong>
+                <div>Income {format(bar.income)}</div>
+                <div>Spending {format(bar.spending)}</div>
+                {(!bar.covered || bar.missingFx > 0 || bar.truncated) && <div>Partial records</div>}
+              </Hint>
+            );
+          }}
+        />
+        <Bar dataKey="income" fill={colors.income} radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false} />
+        <Bar dataKey="spending" fill={colors.expense} radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false} />
+      </BarChart>
+    </ResponsiveContainer>
+  );
+}
+
+const panel =
+  'grid min-w-0 overflow-hidden rounded-2xl border bg-card lg:grid-cols-[minmax(0,1.9fr)_minmax(320px,1fr)]';
+const left = 'min-w-0 p-5 sm:p-7';
+const right = 'min-w-0 border-t p-5 sm:p-7 lg:border-t-0 lg:border-l';
+const title = 'text-lg font-semibold tracking-[-.025em]';
+const caption = 'text-[13px] leading-5 text-muted-foreground';
+
+export function Overview({ wealth, flow, currency, sample = false }: Report) {
+  const [span, setSpan] = useState(12);
+  const values = wealth.slice(-span);
+  const cash = flow.slice(-span);
+  const latest = values.at(-1);
+  const current = cash.at(-1);
+  const first = values[0];
+  const formatter = new Intl.NumberFormat('en-AU', { style: 'currency', currency, currencyDisplay: 'narrowSymbol' });
+  const format = (amount: number) => formatter.format(amount);
+  if (!latest || !current) return null;
+  const search = { through: latest.to, currency };
+  const delta =
+    first.net !== null &&
+    latest.net !== null &&
+    values.every((item) => item.net !== null && !item.unknown && !item.duplicate)
+      ? Number(latest.net) - Number(first.net)
+      : null;
+  const breakdown = [
+    { name: 'Cash', value: Number(latest.cash), color: colors.income, icon: IconBuildingBank },
+    {
+      name: 'Investments & other assets',
+      value: Number(latest.investments),
+      color: colors.expense,
+      icon: IconChartLine,
+    },
+    { name: 'Retirement', value: Number(latest.retirement), color: colors.retirement, icon: IconPigMoney },
+    { name: 'Debt', value: -Number(latest.debt) || 0, color: colors.debt, icon: IconCreditCard },
+  ];
+  const assets = breakdown.reduce((sum, item) => sum + Math.max(0, item.value), 0);
+  const recordedMonths = cash.filter((row) => row.available);
+  const hasFlow = recordedMonths.length > 0 || cash.some((row) => row.hasRecords);
+  const categories = current.categories;
+  const max = Math.max(1, ...categories.map((row) => Math.abs(Number(row.amountMinor))));
+  const hasCurrent = current.available;
+  const missingFx = cash.reduce((sum, row) => sum + row.missingFx, 0);
+  const observations = values.filter((item) => item.net !== null);
+  const incomplete = observations.some((item) => item.unknown > 0 || item.duplicate) || latest.unknown > 0;
+  const month = new Date(current.to).toLocaleString('en-AU', { month: 'long', timeZone: 'UTC' });
+  return (
+    <div className="space-y-5">
+      <section className={panel} aria-label="Wealth">
+        <div className={left}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className={title}>
+              Net worth <span className="ml-1 text-xs font-medium text-muted-foreground">{currency}</span>
+            </h2>
+            <div role="group" aria-label="Chart period" className="flex gap-1 rounded-lg bg-muted p-1">
+              {[3, 6, 12].map((count) => (
+                <button
+                  type="button"
+                  key={count}
+                  aria-pressed={span === count}
+                  aria-label={count + ' months'}
+                  onClick={() => setSpan(count)}
+                  className="rounded-md px-3 py-1 text-xs font-semibold text-muted-foreground aria-pressed:bg-white aria-pressed:text-primary aria-pressed:shadow-xs"
+                >
+                  {count}M
+                </button>
+              ))}
+            </div>
+          </div>
+          {latest.net !== null ? (
+            <>
+              <p className="mt-1 text-[clamp(1.7rem,4.3vw,2.75rem)] leading-tight font-semibold tracking-[-.05em]">
+                {format(Number(latest.net))}
+              </p>
+              {delta !== null ? (
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
+                  <span
+                    className={
+                      delta < 0
+                        ? 'flex items-center font-semibold text-red-700'
+                        : 'flex items-center font-semibold text-primary'
+                    }
+                  >
+                    {delta < 0 ? (
+                      <IconArrowDownRight className="size-4" />
+                    ) : delta > 0 ? (
+                      <IconArrowUpRight className="size-4" />
+                    ) : null}
+                    {format(Math.abs(delta))}
+                  </span>
+                  <span className="text-muted-foreground">since {nzDate(first.to)}</span>
+                </div>
+              ) : (
+                <p className={caption}>
+                  {latest.unknown || latest.duplicate ? 'Partial total' : 'Recorded assets less debt'} through{' '}
+                  {nzDate(latest.to)}
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="mt-4 text-sm text-muted-foreground">No valuation for {nzDate(latest.to)}.</p>
+          )}
+          {observations.length === 1 && latest.net !== null ? (
+            <div className="mt-6 rounded-xl bg-muted p-5 text-sm">
+              <p className="mb-2 font-medium">First monthly valuation</p>
+              <p className="mb-3 text-muted-foreground">
+                Add a balance or holding from an earlier month to see how your net worth has changed.
+              </p>
+              <div className="flex flex-wrap gap-4">
+                <Details to="/accounts">Add balance</Details>
+                <Details to="/investments">Add shares</Details>
+              </div>
+            </div>
+          ) : observations.length ? (
+            <div className="mt-5">
+              <WealthChart rows={values} format={format} />
+            </div>
+          ) : (
+            <div className="flex min-h-48 flex-col items-start justify-center gap-3">
+              <IconWallet className="size-8 text-primary" />
+              <p className="max-w-sm">Add a dated balance or share holding to start tracking net worth.</p>
+              <div className="flex flex-wrap gap-5">
+                <Details to="/accounts">Add balance</Details>
+                <Details to="/investments">Add shares</Details>
+              </div>
+            </div>
+          )}
+          {incomplete && (
+            <p className="mt-2 text-sm text-amber-800">
+              {latest.duplicate ? 'Possible duplicate accounts affect totals. ' : ''}
+              {latest.unknown > 0
+                ? 'Missing a balance, price or exchange rate for ' + latest.unknown + ' records. '
+                : ''}
+              {observations.length > 1 ? 'Amber points show partial totals. ' : ''}Missing values are excluded.{' '}
+              <Details to="/exposure" search={search}>
+                Check wealth
+              </Details>
+            </p>
+          )}
+        </div>
+        <div className={right}>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className={title}>Assets and debt</h2>
+            {!sample && (
+              <Details to="/exposure" search={search}>
+                Wealth
+              </Details>
+            )}
+          </div>
+          <p className={caption}>Through {nzDate(latest.to)}</p>
+          {assets > 0 && (
+            <div className="mt-5 flex h-3 gap-1 overflow-hidden rounded-full" aria-hidden="true">
+              {breakdown
+                .filter((item) => item.value > 0)
+                .map((item) => (
+                  <div key={item.name} style={{ backgroundColor: item.color, flex: item.value / assets }} />
+                ))}
+            </div>
+          )}
+          <dl className="mt-3 divide-y">
+            {breakdown.map(({ name, value, icon: Icon, color }) => (
+              <div key={name} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+                <dt className="flex items-center gap-2.5">
+                  <span className="grid size-8 place-items-center rounded-lg" style={{ backgroundColor: color + '14' }}>
+                    <Icon className="size-[19px]" style={{ color }} />
+                  </span>
+                  {name}
+                </dt>
+                <dd className="font-semibold">{latest.net === null ? 'Unavailable' : format(value)}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className={caption}>
+            {latest.oldest ? 'Oldest value ' + nzDate(latest.oldest) + '. ' : ''}Balances come from dated records.
+            Transactions update cash flow separately.
+          </p>
+        </div>
+      </section>
+      <section className={panel} aria-label="Monthly cash flow">
+        <div className={left}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className={title}>{month} cash flow</h2>
+            {!sample && (
+              <Details to="/spending" search={search}>
+                Spending report
+              </Details>
+            )}
+          </div>
+          {hasFlow ? (
+            <>
+              <dl className="my-5 flex flex-wrap gap-x-7 gap-y-3 sm:gap-x-12">
+                {[
+                  { label: 'Income', value: current.incomeMinor, color: colors.income },
+                  { label: 'Spending', value: current.spendingMinor, color: colors.expense },
+                  { label: 'Income less spending', value: current.incomeMinor - current.spendingMinor, color: null },
+                ].map((item) => (
+                  <div key={item.label}>
+                    <dt className="flex items-center gap-2 text-[13px] text-muted-foreground">
+                      {item.color && <span className="size-2.5 rounded-[3px]" style={{ background: item.color }} />}
+                      {item.label}
+                    </dt>
+                    <dd className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">
+                      {hasCurrent
+                        ? format(Number(item.value) / 100)
+                        : current.hasRecords
+                          ? 'Unavailable'
+                          : 'No records'}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              {recordedMonths.length > 1 ? (
+                <FlowChart rows={cash} format={format} />
+              ) : recordedMonths.length === 1 ? (
+                <div className="my-4 text-sm">
+                  <p className="mb-2">Record another month to compare income and spending.</p>
+                  <Details to="/imports">Import earlier statements</Details>
+                </div>
+              ) : null}
+              <p className={caption}>
+                Through {nzDate(current.to)}. Spending excludes transfers, investments and debt principal.
+              </p>
+              {cash.some((row) => !row.covered) && (
+                <p className={caption}>Statements do not cover every day. Blank months may have missing records.</p>
+              )}
+            </>
+          ) : (
+            <div className="mt-6 space-y-3">
+              <p>Record an income or expense, or import a bank statement.</p>
+              <Details to="/imports">Import statements</Details>
+            </div>
+          )}
+          {(missingFx > 0 || current.truncated) && (
+            <p className="mt-2 text-sm text-amber-800">
+              {current.truncated ? 'Read limit reached. Totals may be partial. ' : ''}
+              {missingFx > 0 ? missingFx + ' entries excluded for missing rates. ' : ''}
+              <Details to="/spending" search={search}>
+                Check records
+              </Details>
+            </p>
+          )}
+        </div>
+        <div className={right}>
+          <h2 className={title}>{month} spending</h2>
+          <p className={caption}>By category, after refunds</p>
+          {!categories.length && (
+            <p className="mt-6 text-sm text-muted-foreground">
+              {current.missingFx ? 'Some entries need an exchange rate.' : 'No spending recorded for ' + month + '.'}
+            </p>
+          )}
+          <dl className="mt-5 space-y-4">
+            {categories.map((row) => (
+              <div key={row.name}>
+                <div className="mb-1.5 flex justify-between gap-2 text-sm">
+                  <dt>{row.name}</dt>
+                  <dd className="font-semibold">{format(Number(row.amountMinor) / 100)}</dd>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                  <div
+                    className="h-full rounded-full"
+                    style={{
+                      width: (Math.abs(Number(row.amountMinor)) / max) * 100 + '%',
+                      background: row.amountMinor < 0n ? colors.income : colors.expense,
+                    }}
+                  />
+                </div>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </section>
+      <details className="rounded-xl border bg-card px-5 py-4 text-sm">
+        <summary className="font-semibold">Monthly figures in {currency}</summary>
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full text-right whitespace-nowrap">
+            <thead>
+              <tr>
+                {['Through', 'Net worth', 'Income', 'Spending', 'Income less spending', 'Coverage'].map((name) => (
+                  <th key={name} className="p-2 first:text-left">
+                    {name}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {cash.map((row, index) => {
+                const value = values[index];
+                const recorded = row.available;
+                return (
+                  <tr key={row.to} className="border-t">
+                    <td className="p-2 text-left">{nzDate(row.to)}</td>
+                    <td className="p-2">{value.net === null ? 'Unavailable' : format(Number(value.net))}</td>
+                    {[row.incomeMinor, row.spendingMinor, row.incomeMinor - row.spendingMinor].map((amount, i) => (
+                      <td className="p-2" key={i}>
+                        {recorded ? format(Number(amount) / 100) : row.hasRecords ? 'Unavailable' : 'No records'}
+                      </td>
+                    ))}
+                    <td className="p-2">
+                      {value.unknown || value.duplicate ? 'Partial wealth. ' : ''}
+                      {row.truncated || row.missingFx || !row.covered ? 'Partial cash flow' : 'Full statements'}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </div>
+  );
+}

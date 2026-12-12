@@ -4,7 +4,9 @@ import { ConvexError, v } from 'convex/values';
 import type { Doc, Id } from './_generated/dataModel';
 import { mutation, query } from './_generated/server';
 import { assertOwner, requireProfile } from './lib/auth';
+import { assertCashEntryCanBeVoided, validateCashEntry } from './lib/cashEntries';
 import { normalizeText } from './lib/finance';
+import { date } from './lib/portfolioMath';
 
 const accountTypeValidator = v.union(
   v.literal('checking'),
@@ -52,6 +54,7 @@ export const createAccount = mutation({
   },
   handler: async (ctx, args) => {
     const profile = await requireProfile(ctx);
+    if (!args.name.trim()) throw new ConvexError('Enter an account name.');
     return await ctx.db.insert('accounts', {
       ownerId: profile._id,
       name: args.name.trim(),
@@ -97,6 +100,7 @@ export const addBalanceSnapshot = mutation({
   handler: async (ctx, args) => {
     const profile = await requireProfile(ctx);
     const account = assertOwner(await ctx.db.get('accounts', args.accountId), profile._id);
+    date(args.date);
     const ledgerMinor =
       (account.type === 'creditCard' || account.type === 'loan') && args.ledgerMinor > 0n
         ? -args.ledgerMinor
@@ -111,11 +115,12 @@ export const addBalanceSnapshot = mutation({
       note: args.note?.trim() || undefined,
       voided: false,
     });
-    await ctx.db.patch('accounts', args.accountId, {
-      currentLedgerMinor: ledgerMinor,
-      currentAvailableMinor: args.availableMinor,
-      balanceAsOf: args.date,
-    });
+    if (!account.balanceAsOf || args.date >= account.balanceAsOf)
+      await ctx.db.patch('accounts', args.accountId, {
+        currentLedgerMinor: ledgerMinor,
+        currentAvailableMinor: args.availableMinor,
+        balanceAsOf: args.date,
+      });
     return snapshotId;
   },
 });
@@ -233,6 +238,54 @@ export const searchTransactions = query({
       .filter((q) => q.eq(q.field('voided'), false))
       .take(Math.max(1, Math.min(args.limit, 100)));
     return results;
+  },
+});
+
+export const createCashEntry = mutation({
+  args: {
+    account: v.union(
+      v.object({ kind: v.literal('existing'), accountId: v.id('accounts') }),
+      v.object({ kind: v.literal('new'), name: v.string(), currency: v.union(v.literal('NZD'), v.literal('AUD')) }),
+    ),
+    kind: v.union(v.literal('income'), v.literal('expense')),
+    categoryId: v.optional(v.id('categories')),
+    postedDate: v.string(),
+    amountMinor: v.int64(),
+    description: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const profile = await requireProfile(ctx);
+    const { account, ...details } = args;
+    let accountId: Id<'accounts'>;
+    if (account.kind === 'existing') {
+      accountId = account.accountId;
+    } else {
+      const name = account.name.trim();
+      if (!name || name.length > 100) throw new ConvexError('Enter an account name up to 100 characters.');
+      accountId = await ctx.db.insert('accounts', {
+        ownerId: profile._id,
+        name,
+        currency: account.currency,
+        type: 'other',
+        mask: 'Manual',
+        archived: false,
+      });
+    }
+    const fields = await validateCashEntry(ctx, { ...details, ownerId: profile._id, accountId });
+    return await ctx.db.insert('transactions', { ...fields, origin: 'manual' });
+  },
+});
+
+export const voidCashEntry = mutation({
+  args: { transactionId: v.id('transactions') },
+  handler: async (ctx, args) => {
+    const profile = await requireProfile(ctx);
+    const transaction = assertOwner(await ctx.db.get('transactions', args.transactionId), profile._id);
+    if (transaction.origin !== 'manual') throw new ConvexError('Only manual entries can be removed here.');
+    if (transaction.voided) return null;
+    await assertCashEntryCanBeVoided(ctx, transaction._id);
+    await ctx.db.patch('transactions', transaction._id, { voided: true });
+    return null;
   },
 });
 

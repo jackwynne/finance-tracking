@@ -370,6 +370,10 @@ export const commitBatch = internalMutation({
     const familyDefaults = new Map<string, Id<'categories'> | undefined>();
     for (const row of rows) {
       let transactionId = row.transactionId;
+      if (transactionId) {
+        const transaction = assertOwner(await ctx.db.get('transactions', transactionId), importJob.ownerId);
+        if (transaction.voided) transactionId = undefined;
+      }
       if (!transactionId) {
         const counterparty = await getOrCreateCounterparty(
           ctx,
@@ -551,8 +555,11 @@ export const rollbackBatch = internalMutation({
         // eslint-disable-next-line @convex-dev/no-filter-in-query -- Only active provider evidence can keep the transaction recorded.
         .filter((q) => q.eq(q.field('state'), 'active'))
         .take(1);
-      if (!otherSources.length && !activeBankEvidence.length)
-        await ctx.db.patch('transactions', source.transactionId, { voided: true });
+      if (!otherSources.length && !activeBankEvidence.length) {
+        const transaction = assertOwner(await ctx.db.get('transactions', source.transactionId), importJob.ownerId);
+        if (transaction.origin !== 'manual' && transaction.origin !== 'assistant')
+          await ctx.db.patch('transactions', source.transactionId, { voided: true });
+      }
     }
     if (sources.length) {
       await ctx.scheduler.runAfter(0, internal.imports.rollbackBatch, { importId: importJob._id });

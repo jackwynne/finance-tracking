@@ -1,8 +1,10 @@
 import { ConvexError, v } from 'convex/values';
 
 import type { Doc } from './_generated/dataModel';
+import type { QueryCtx } from './_generated/server';
 import { query, mutation } from './_generated/server';
 import { requireProfile, assertOwner } from './lib/auth';
+import { reportMonths } from './lib/months';
 import {
   decimal,
   decimalText,
@@ -149,58 +151,96 @@ export const resolvePurchase = mutation({
     await ctx.db.patch('portfolioActivities', args.id, { status: args.status });
   },
 });
-export const getExposure = query({
-  args: {
-    asOf: v.string(),
-    currency: v.union(v.literal('NZD'), v.literal('AUD')),
-    positionIds: v.optional(v.array(v.string())),
-    includeAssumptions: v.optional(v.boolean()),
-    assetScope: v.optional(v.union(v.literal('all'), v.literal('investments'), v.literal('equities'))),
-    retirement: v.optional(v.union(v.literal('all'), v.literal('retirement'), v.literal('accessible'))),
-  },
-  handler: async (ctx, args) => {
-    const p = await requireProfile(ctx);
-    date(args.asOf);
-    const positions = await ctx.db
-      .query('portfolioPositions')
-      .withIndex('by_ownerId_and_key', (q) => q.eq('ownerId', p._id))
-      .take(1001);
-    const rates = await ctx.db
-      .query('portfolioFxRates')
-      .withIndex('by_ownerId_and_from_and_to_and_date', (q) => q.eq('ownerId', p._id))
-      .take(1001);
-    const allocations = await ctx.db
-      .query('portfolioAllocations')
-      .withIndex('by_ownerId_and_instrument_and_date', (q) => q.eq('ownerId', p._id))
-      .take(1001);
-    const prices = await ctx.db
-      .query('portfolioPrices')
-      .withIndex('by_ownerId_and_instrument_and_date', (q) => q.eq('ownerId', p._id))
-      .take(1001);
-    const accounts = await ctx.db
-      .query('accounts')
-      .withIndex('by_ownerId_and_archived', (q) => q.eq('ownerId', p._id).eq('archived', false))
-      .take(1001);
-    const accountGroups = new Map<string, Array<Doc<'accounts'>>>();
-    for (const account of accounts) {
-      if (!account.sourceKeyHash) continue;
-      const key = `${account.sourceKeyHash}:${account.currency}:${(account.institution ?? '').trim().toLowerCase()}`;
-      const grouped = accountGroups.get(key) ?? [];
-      grouped.push(account);
-      accountGroups.set(key, grouped);
-    }
-    const duplicateAccountGroups = [...accountGroups.values()]
-      .filter((group) => group.length > 1)
-      .map((group) => ({
-        sourceIdentity: group[0].sourceKeyHash ?? '',
-        currency: group[0].currency,
-        institution: group[0].institution ?? '',
-        accounts: group.map((account) => ({ id: account._id, name: account.name, mask: account.mask })),
-      }));
-    const duplicateAccountIds = new Set(
-      duplicateAccountGroups.flatMap((group) => group.accounts.map((account) => account.id)),
+async function loadPortfolio(
+  ctx: QueryCtx,
+  p: Doc<'profiles'>,
+  through: string,
+  currency: 'NZD' | 'AUD',
+  earliest = through,
+) {
+  const positions = await ctx.db
+    .query('portfolioPositions')
+    .withIndex('by_ownerId_and_key', (q) => q.eq('ownerId', p._id))
+    .take(1001);
+  const rateStart = new Date(Date.parse(earliest) - 7 * 86_400_000).toISOString().slice(0, 10);
+  const rates = await ctx.db
+    .query('portfolioFxRates')
+    .withIndex('by_ownerId_and_from_and_to_and_date', (q) =>
+      q
+        .eq('ownerId', p._id)
+        .eq('from', currency === 'AUD' ? 'NZD' : 'AUD')
+        .eq('to', currency)
+        .gte('date', rateStart)
+        .lte('date', through),
+    )
+    .take(1001);
+  const prices = await ctx.db
+    .query('portfolioPrices')
+    .withIndex('by_ownerId_and_instrument_and_date', (q) => q.eq('ownerId', p._id))
+    .take(1001);
+  const accounts = await ctx.db
+    .query('accounts')
+    .withIndex('by_ownerId_and_archived', (q) => q.eq('ownerId', p._id).eq('archived', false))
+    .take(1001);
+  const accountGroups = new Map<string, Array<Doc<'accounts'>>>();
+  for (const account of accounts) {
+    if (!account.sourceKeyHash) continue;
+    const key = `${account.sourceKeyHash}:${account.currency}:${(account.institution ?? '').trim().toLowerCase()}`;
+    const grouped = accountGroups.get(key) ?? [];
+    grouped.push(account);
+    accountGroups.set(key, grouped);
+  }
+  const duplicateAccountGroups = [...accountGroups.values()]
+    .filter((group) => group.length > 1)
+    .map((group) => ({
+      sourceIdentity: group[0].sourceKeyHash ?? '',
+      currency: group[0].currency,
+      institution: group[0].institution ?? '',
+      accounts: group.map((account) => ({ id: account._id, name: account.name, mask: account.mask })),
+    }));
+  const duplicateAccountIds = new Set(
+    duplicateAccountGroups.flatMap((group) => group.accounts.map((account) => account.id)),
+  );
+  if ([positions, rates, prices, accounts].some((records) => records.length > 1000))
+    throw new ConvexError(
+      'Portfolio report exceeds the 1000-record query limit. Archive or export older evidence before reporting.',
     );
-    let rows: Array<{
+
+  const holdings: Array<{
+    position: Doc<'portfolioPositions'>;
+    activities: Array<Doc<'portfolioActivities'>>;
+    snapshots: Array<Doc<'portfolioSnapshots'>>;
+  }> = [];
+  for (const position of positions) {
+    const activities = await ctx.db
+      .query('portfolioActivities')
+      .withIndex('by_positionId', (q) => q.eq('positionId', position._id))
+      .take(1001);
+    const snapshots = await ctx.db
+      .query('portfolioSnapshots')
+      .withIndex('by_positionId_and_snapshotDate', (q) => q.eq('positionId', position._id).lte('snapshotDate', through))
+      .order('desc')
+      .take(1001);
+    if (activities.length > 1000 || snapshots.length > 1000)
+      throw new ConvexError('Position history exceeds the 1000-record report limit.');
+
+    holdings.push({ position, activities, snapshots });
+  }
+  const bank: Array<{ account: Doc<'accounts'>; snapshots: Array<Doc<'balanceSnapshots'>> }> = [];
+  for (const account of accounts) {
+    const snapshots = await ctx.db
+      .query('balanceSnapshots')
+      .withIndex('by_ownerId_and_accountId_and_date', (q) =>
+        q.eq('ownerId', p._id).eq('accountId', account._id).lte('date', through),
+      )
+      .order('desc')
+      .take(1001);
+    if (snapshots.length > 1000) throw new ConvexError('Bank balance history exceeds the 1000-record report limit.');
+
+    bank.push({ account, snapshots });
+  }
+  function valueAt(args: { asOf: string; currency: string }) {
+    const rows: Array<{
       id: string;
       name: string;
       accountIdentity: string;
@@ -221,25 +261,11 @@ export const getExposure = query({
       sourceIdentity?: string;
       potentialDuplicate?: boolean;
     }> = [];
-    if ([positions, rates, allocations, prices, accounts].some((records) => records.length > 1000))
-      throw new ConvexError(
-        'Portfolio report exceeds the 1000-record query limit. Archive or export older evidence before reporting.',
-      );
-    for (const position of positions) {
-      const activities = await ctx.db
-        .query('portfolioActivities')
-        .withIndex('by_positionId', (q) => q.eq('positionId', position._id))
-        .take(1001);
-      const snapshots = await ctx.db
-        .query('portfolioSnapshots')
-        .withIndex('by_positionId_and_snapshotDate', (q) =>
-          q.eq('positionId', position._id).lte('snapshotDate', args.asOf),
-        )
-        .order('desc')
-        .take(1001);
-      if (activities.length > 1000 || snapshots.length > 1000)
-        throw new ConvexError('Position history exceeds the 1000-record report limit.');
-      const snapshot = snapshots.at(0) ?? (position.snapshotDate <= args.asOf ? position : null);
+
+    for (const { position, activities, snapshots } of holdings) {
+      const snapshot =
+        snapshots.find((item) => item.snapshotDate <= args.asOf) ??
+        (position.snapshotDate <= args.asOf ? position : null);
       const eligible = snapshot !== null;
       const units = snapshot ? uncovered(snapshot, activities, args.asOf) : 0n;
       const price = prices
@@ -292,16 +318,9 @@ export const getExposure = query({
         activities,
       });
     }
-    for (const account of accounts) {
-      const snapshots = await ctx.db
-        .query('balanceSnapshots')
-        .withIndex('by_ownerId_and_accountId_and_date', (q) =>
-          q.eq('ownerId', p._id).eq('accountId', account._id).lte('date', args.asOf),
-        )
-        .order('desc')
-        .take(1001);
-      if (snapshots.length > 1000) throw new ConvexError('Bank balance history exceeds the 1000-record report limit.');
-      const balance = snapshots.find((row) => !row.voided);
+
+    for (const { account, snapshots } of bank) {
+      const balance = snapshots.find((row) => !row.voided && row.date <= args.asOf);
       const native = balance ? (balance.ledgerMinor * SCALE) / 100n : null;
       const rate =
         account.currency === args.currency
@@ -338,6 +357,79 @@ export const getExposure = query({
             : undefined,
       });
     }
+
+    return rows;
+  }
+  return { valueAt, positions, rates, duplicateAccountGroups, duplicateAccountIds };
+}
+
+export const wealthTrend = query({
+  args: { through: v.string(), currency: v.union(v.literal('NZD'), v.literal('AUD')) },
+  handler: async (ctx, args) => {
+    const profile = await requireProfile(ctx);
+    const months = reportMonths(args.through);
+    const { valueAt } = await loadPortfolio(ctx, profile, args.through, args.currency, months[0].to);
+    return months.map(({ to }) => {
+      const rows = valueAt({ asOf: to, currency: args.currency });
+      let cash = 0n,
+        investments = 0n,
+        retirement = 0n,
+        debt = 0n;
+      let oldest = to;
+      let unknown = 0;
+      for (const row of rows) {
+        if (row.value === null) {
+          unknown++;
+          continue;
+        }
+        if (row.date < oldest) oldest = row.date;
+        const value = decimal(row.value);
+        if (row.debt) debt += value;
+        else if (row.instrument.startsWith('bank:')) cash += value;
+        else if (row.retirement) retirement += value;
+        else investments += value;
+      }
+      const known = rows.length - unknown;
+      return {
+        to,
+        cash: decimalText(cash),
+        investments: decimalText(investments),
+        retirement: decimalText(retirement),
+        debt: decimalText(debt),
+        net: known ? decimalText(cash + investments + retirement - debt) : null,
+        oldest: known ? oldest : null,
+        unknown,
+        duplicate: rows.some((row) => row.potentialDuplicate),
+      };
+    });
+  },
+});
+
+export const getExposure = query({
+  args: {
+    asOf: v.string(),
+    currency: v.union(v.literal('NZD'), v.literal('AUD')),
+    positionIds: v.optional(v.array(v.string())),
+    includeAssumptions: v.optional(v.boolean()),
+    assetScope: v.optional(v.union(v.literal('all'), v.literal('investments'), v.literal('equities'))),
+    retirement: v.optional(v.union(v.literal('all'), v.literal('retirement'), v.literal('accessible'))),
+  },
+  handler: async (ctx, args) => {
+    const p = await requireProfile(ctx);
+    date(args.asOf);
+    const allocations = await ctx.db
+      .query('portfolioAllocations')
+      .withIndex('by_ownerId_and_instrument_and_date', (q) => q.eq('ownerId', p._id))
+      .take(1001);
+
+    if (allocations.length > 1000) throw new ConvexError('Portfolio report exceeds the 1000-record allocation limit.');
+    const { valueAt, positions, rates, duplicateAccountGroups, duplicateAccountIds } = await loadPortfolio(
+      ctx,
+      p,
+      args.asOf,
+      args.currency,
+    );
+    let rows = valueAt(args);
     const filterOptions = rows.map((row) => ({
       id: row.id,
       name: row.name,

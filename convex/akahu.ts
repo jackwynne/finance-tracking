@@ -1,6 +1,7 @@
 import { paginationOptsValidator } from 'convex/server';
 import { ConvexError, v } from 'convex/values';
 
+import type { Doc } from './_generated/dataModel';
 import { internalMutation, internalQuery, mutation, query } from './_generated/server';
 import { assertOwner, requireProfile } from './lib/auth';
 import { normalizeText } from './lib/finance';
@@ -224,12 +225,23 @@ export const resolveCorrection = mutation({
       );
     if (tx.currency !== row.currency)
       throw new ConvexError('The bank changed currency. Review the account mapping before accepting this correction.');
-    await ctx.db.patch('transactions', tx._id, {
+    const recordedEntry = tx.origin === 'manual' || tx.origin === 'assistant';
+    const directionChanged =
+      recordedEntry &&
+      ((tx.reportingTreatment === 'income' && row.amountMinor < 0n) ||
+        (tx.reportingTreatment === 'expense' && row.amountMinor > 0n));
+    const patch: Partial<Doc<'transactions'>> = {
       postedDate: row.postedDate,
       amountMinor: row.amountMinor,
       rawDescription: row.description,
       normalizedDescription: row.normalizedDescription,
-    });
+    };
+    if (directionChanged) {
+      patch.reportingTreatment = row.amountMinor > 0n ? 'income' : 'expense';
+      patch.categoryId = undefined;
+      patch.categoryProvenance = undefined;
+    }
+    await ctx.db.patch('transactions', tx._id, patch);
     await ctx.db.patch('akahuEvidence', row._id, { state: 'active' });
     return tx._id;
   },
@@ -333,22 +345,29 @@ export const ingestPage = internalMutation({
           q.eq('ownerId', run.ownerId).eq('providerTransactionId', row.providerTransactionId),
         )
         .unique();
-      if (existing) {
-        if (existing.accountId !== account._id) throw new ConvexError('Bank record moved to an unexpected account.');
+      if (existing && existing.accountId !== account._id)
+        throw new ConvexError('Bank record moved to an unexpected account.');
+      const linked = existing?.transactionId
+        ? assertOwner(await ctx.db.get('transactions', existing.transactionId), run.ownerId)
+        : null;
+      if (existing && !linked?.voided) {
         await ctx.db.patch('akahuEvidence', existing._id, {
           ...row,
           lastSeenRunId: run._id,
-          state: existing.transactionId ? 'active' : 'possibleDuplicate',
+          state: linked ? 'active' : 'possibleDuplicate',
         });
-        if (existing.transactionId) {
-          const tx = assertOwner(await ctx.db.get('transactions', existing.transactionId), run.ownerId);
-          if (tx.amountMinor !== row.amountMinor || tx.postedDate !== row.postedDate || tx.currency !== row.currency) {
+        if (linked) {
+          if (
+            linked.amountMinor !== row.amountMinor ||
+            linked.postedDate !== row.postedDate ||
+            linked.currency !== row.currency
+          ) {
             await ctx.db.patch('akahuEvidence', existing._id, { state: 'pendingCorrection' });
             possible += 1;
             continue;
           }
           // Text-only corrections preserve the owner's classification and linked amounts.
-          await ctx.db.patch('transactions', tx._id, {
+          await ctx.db.patch('transactions', linked._id, {
             postedDate: row.postedDate,
             amountMinor: row.amountMinor,
             rawDescription: row.description,
@@ -391,14 +410,16 @@ export const ingestPage = internalMutation({
         });
         created += 1;
       }
-      await ctx.db.insert('akahuEvidence', {
+      const evidence = {
         ownerId: run.ownerId,
         accountId: account._id,
         ...row,
         transactionId,
         state: transactionId ? 'active' : 'possibleDuplicate',
         lastSeenRunId: run._id,
-      });
+      } satisfies Omit<Doc<'akahuEvidence'>, '_id' | '_creationTime'>;
+      if (existing) await ctx.db.patch('akahuEvidence', existing._id, evidence);
+      else await ctx.db.insert('akahuEvidence', evidence);
     }
     await ctx.db.patch('akahuSyncRuns', run._id, {
       rowsSeen: run.rowsSeen + args.rows.length,
@@ -446,6 +467,10 @@ export const resolveMissing = mutation({
     if (row.state !== 'missing' || !row.transactionId)
       throw new ConvexError('There is no linked transaction to remove.');
     const tx = assertOwner(await ctx.db.get('transactions', row.transactionId), profile._id);
+    if (tx.origin === 'manual' || tx.origin === 'assistant') {
+      await ctx.db.patch('akahuEvidence', row._id, { state: 'removed' });
+      return tx._id;
+    }
     const fileSources = await ctx.db
       .query('transactionSources')
       .withIndex('by_transactionId', (q) => q.eq('transactionId', tx._id))

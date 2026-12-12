@@ -4,19 +4,28 @@ import type { Doc, Id } from './_generated/dataModel';
 import type { QueryCtx } from './_generated/server';
 import { query } from './_generated/server';
 import { requireProfile } from './lib/auth';
+import { reportMonths } from './lib/months';
 import { date } from './lib/portfolioMath';
 import type { SpendingRow } from './lib/spendingMath';
 import { comparablePreviousPeriod, missingCoverage, summarizeSpending } from './lib/spendingMath';
 
 const ROW_LIMIT = 2000;
 
-async function period(ctx: QueryCtx, ownerId: Id<'profiles'>, from: string, to: string, currency: string) {
+async function loadSpending(
+  ctx: QueryCtx,
+  ownerId: Id<'profiles'>,
+  from: string,
+  to: string,
+  currency: string,
+  limit: number,
+) {
   const transactions = await ctx.db
     .query('transactions')
     .withIndex('by_ownerId_and_postedDate', (q) =>
       q.eq('ownerId', ownerId).gte('postedDate', from).lte('postedDate', to),
     )
-    .take(ROW_LIMIT + 1);
+    .order('desc')
+    .take(limit + 1);
   const [categories, groups, links, splits] = await Promise.all([
     ctx.db
       .query('categories')
@@ -53,11 +62,14 @@ async function period(ctx: QueryCtx, ownerId: Id<'profiles'>, from: string, to: 
     ratesTruncated ||= found.length > 400;
     rates.push(...found.slice(0, 400));
   }
+  const splitById = new Map(splits.map((split) => [split.transactionId, split]));
+  const byCategory = new Map(categories.map((item) => [item._id, item]));
+  const byGroup = new Map(groups.map((item) => [item._id, item]));
   const rows = transactions
-    .slice(0, ROW_LIMIT)
+    .slice(0, limit)
     .filter((row) => !row.voided && !row.excluded)
     .flatMap((row): Array<SpendingRow> => {
-      const split = splits.find((item) => item.transactionId === row._id);
+      const split = splitById.get(row._id);
       const parts = split?.parts ?? [
         {
           categoryId: row.categoryId,
@@ -66,8 +78,8 @@ async function period(ctx: QueryCtx, ownerId: Id<'profiles'>, from: string, to: 
         },
       ];
       return parts.map((part) => {
-        const category = categories.find((item) => item._id === part.categoryId);
-        const group = groups.find((item) => item._id === category?.groupId);
+        const category = part.categoryId ? byCategory.get(part.categoryId) : undefined;
+        const group = category ? byGroup.get(category.groupId) : undefined;
         return {
           postedDate: row.postedDate,
           amountMinor: BigInt(part.amountMinor),
@@ -84,16 +96,70 @@ async function period(ctx: QueryCtx, ownerId: Id<'profiles'>, from: string, to: 
         };
       });
     });
-  const result = summarizeSpending(rows, rates, currency);
+
   const truncated =
-    transactions.length > ROW_LIMIT ||
+    transactions.length > limit ||
     categories.length > 500 ||
     groups.length > 100 ||
     links.length > 2000 ||
     splits.length > 2000 ||
     ratesTruncated;
+  return { rows, rates, truncated };
+}
+
+async function period(ctx: QueryCtx, ownerId: Id<'profiles'>, from: string, to: string, currency: string) {
+  const { rows, rates, truncated } = await loadSpending(ctx, ownerId, from, to, currency, ROW_LIMIT);
+  const result = summarizeSpending(rows, rates, currency);
   return { ...result, from, to, rowCount: rows.length, truncated, complete: result.complete && !truncated };
 }
+
+export const cashFlowTrend = query({
+  args: { through: v.string(), currency: v.union(v.literal('NZD'), v.literal('AUD')) },
+  handler: async (ctx, args) => {
+    const profile = await requireProfile(ctx);
+    const months = reportMonths(args.through);
+    const [{ rows, rates, truncated }, accounts, imports] = await Promise.all([
+      loadSpending(ctx, profile._id, months[0].from, args.through, args.currency, 6000),
+      ctx.db
+        .query('accounts')
+        .withIndex('by_ownerId_and_archived', (q) => q.eq('ownerId', profile._id).eq('archived', false))
+        .take(101),
+      ctx.db
+        .query('imports')
+        .withIndex('by_ownerId_and_startedAt', (q) => q.eq('ownerId', profile._id))
+        .order('desc')
+        .take(501),
+    ]);
+    const statements = accounts.map((account) =>
+      imports.flatMap((item) =>
+        item.accountId === account._id && item.status === 'committed' && item.dateFrom && item.dateTo
+          ? [{ from: item.dateFrom, to: item.dateTo }]
+          : [],
+      ),
+    );
+    return months.map(({ from, to }) => {
+      const monthly = rows.filter((row) => row.postedDate >= from && row.postedDate <= to);
+      const result = summarizeSpending(monthly, rates, args.currency);
+      const covered =
+        accounts.length > 0 &&
+        accounts.length <= 100 &&
+        imports.length <= 500 &&
+        statements.every((ranges) => missingCoverage(ranges, from, to).length === 0);
+      const missingFx = result.missingFx.reduce((sum, item) => sum + item.count, 0);
+      return {
+        to,
+        covered,
+        truncated,
+        missingFx,
+        hasRecords: monthly.length > 0,
+        available: monthly.length > missingFx || (covered && !truncated && !missingFx),
+        spendingMinor: result.spendingMinor,
+        incomeMinor: result.incomeMinor,
+        categories: result.categories,
+      };
+    });
+  },
+});
 
 export const summary = query({
   args: { from: v.string(), to: v.string(), currency: v.union(v.literal('NZD'), v.literal('AUD')) },

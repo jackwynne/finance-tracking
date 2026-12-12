@@ -1,6 +1,7 @@
 import { IconBuildingBank, IconRefresh } from '@tabler/icons-react';
 import { createFileRoute } from '@tanstack/react-router';
 import { useMutation, useQuery } from 'convex/react';
+import type { FunctionArgs } from 'convex/server';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
@@ -8,9 +9,18 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { aucklandToday, EmptyState, formatMoney, nzDate, PageHeading, showError } from '@/features/finance/finance-ui';
+import {
+  NativeSelect,
+  reportingToday,
+  EmptyState,
+  formatMoney,
+  nzDate,
+  PageHeading,
+  showError,
+} from '@/features/finance/finance-ui';
 
 import { api } from '../../../convex/_generated/api';
+import { toMinorUnits } from '../../../convex/lib/finance';
 
 export const Route = createFileRoute('/_authenticated/accounts')({
   component: Accounts,
@@ -18,6 +28,9 @@ export const Route = createFileRoute('/_authenticated/accounts')({
 
 function Accounts() {
   const accounts = useQuery(api.finance.listAccounts, {});
+  const profile = useQuery(api.profiles.current);
+  const [accountType, setAccountType] = useState<FunctionArgs<typeof api.finance.createAccount>['type']>('checking');
+  const [currency, setCurrency] = useState(profile?.baseCurrency === 'AUD' ? 'AUD' : 'NZD');
   const createAccount = useMutation(api.finance.createAccount);
   const addBalance = useMutation(api.finance.addBalanceSnapshot);
   const updateAccount = useMutation(api.finance.updateAccount);
@@ -27,9 +40,8 @@ function Accounts() {
   return (
     <>
       <PageHeading
-        eyebrow="Net worth"
         title="Accounts"
-        description="Ledger balances drive net worth; available balances show what is currently spendable."
+        description="Record balances on their statement dates. Net worth uses the latest balance on or before each report date."
         action={
           <Button onClick={() => setShowCreate((value) => !value)}>
             <IconBuildingBank />
@@ -48,7 +60,7 @@ function Accounts() {
               className="flex flex-col gap-3 sm:flex-row"
               onSubmit={(event) => {
                 event.preventDefault();
-                void createAccount({ name, type: 'other', currency: 'NZD', mask: 'Manual' })
+                void createAccount({ name, type: accountType, currency, mask: 'Manual' })
                   .then(() => {
                     setName('');
                     setShowCreate(false);
@@ -63,6 +75,37 @@ function Accounts() {
                 onChange={(event) => setName(event.target.value)}
                 placeholder="Account name"
               />
+              <NativeSelect
+                aria-label="Account type"
+                value={accountType}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (
+                    value === 'checking' ||
+                    value === 'savings' ||
+                    value === 'creditCard' ||
+                    value === 'loan' ||
+                    value === 'cash' ||
+                    value === 'other'
+                  )
+                    setAccountType(value);
+                }}
+              >
+                <option value="checking">Everyday</option>
+                <option value="savings">Savings</option>
+                <option value="cash">Cash</option>
+                <option value="creditCard">Credit card</option>
+                <option value="loan">Loan</option>
+                <option value="other">Other</option>
+              </NativeSelect>
+              <NativeSelect
+                aria-label="Account currency"
+                value={currency}
+                onChange={(event) => setCurrency(event.target.value)}
+              >
+                <option>AUD</option>
+                <option>NZD</option>
+              </NativeSelect>
               <Button type="submit">Create account</Button>
             </form>
           </CardContent>
@@ -130,7 +173,8 @@ function AccountCard({
   onEdit: (name: string, institution: string) => Promise<void>;
 }) {
   const [balance, setBalance] = useState('');
-  const [date, setDate] = useState(aucklandToday());
+  const profile = useQuery(api.profiles.current);
+  const [date, setDate] = useState(reportingToday(profile?.timezone));
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(account.name);
   const [institution, setInstitution] = useState(account.institution ?? '');
@@ -176,16 +220,19 @@ function AccountCard({
         <Button variant="ghost" size="sm" onClick={() => setEditing(!editing)}>
           Edit details
         </Button>
-        <div className="mb-5 font-heading text-2xl font-semibold">{formatMoney(account.currentLedgerMinor)}</div>
+        <div className="mb-5 font-heading text-2xl font-semibold">
+          {formatMoney(account.currentLedgerMinor, account.currency)}
+        </div>
         <div className="mb-4 flex justify-between text-xs text-muted-foreground">
-          <span>Available {formatMoney(account.currentAvailableMinor)}</span>
+          <span>Available {formatMoney(account.currentAvailableMinor, account.currency)}</span>
           <span>{nzDate(account.balanceAsOf)}</span>
         </div>
         <form
           className="grid grid-cols-[1fr_1fr_auto] gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            void onBalance(date, BigInt(Math.round(Number(balance) * 100)))
+            void Promise.resolve()
+              .then(() => onBalance(date, toMinorUnits(balance)))
               .then(() => {
                 setBalance('');
                 toast.success('Balance updated.');
@@ -209,7 +256,7 @@ function AccountCard({
             onChange={(event) => setDate(event.target.value)}
             required
           />
-          <Button type="submit" size="icon">
+          <Button type="submit" aria-label="Save balance" size="icon">
             <IconRefresh />
           </Button>
         </form>

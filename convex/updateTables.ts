@@ -23,7 +23,22 @@ export const transactionEdit = v.object({
   splits: v.optional(v.array(splitPart)),
   notes: v.optional(v.string()),
 });
+export const newTransaction = v.object({
+  sourceId: v.string(),
+  accountId: v.id('accounts'),
+  postedDate: v.string(),
+  amountMinor: v.string(),
+  description: v.string(),
+  categoryId: v.optional(v.id('categories')),
+  notes: v.optional(v.string()),
+});
+export const newTransactionsGroup = v.object({
+  kind: v.literal('newTransactions'),
+  entries: v.array(newTransaction),
+  reason: v.string(),
+});
 export const transactionUpdateGroup = v.union(
+  newTransactionsGroup,
   v.object({ kind: v.literal('transactions'), edits: v.array(transactionEdit), reason: v.string() }),
   v.object({ kind: v.literal('transfer'), edits: v.array(transactionEdit), reason: v.string() }),
   v.object({
@@ -35,7 +50,15 @@ export const transactionUpdateGroup = v.union(
   }),
 );
 export const updateGroup = v.union(transactionUpdateGroup, portfolioGroup);
+const createdTransaction = v.object({ transactionId: v.id('transactions'), sourceId: v.string() });
 export const updateTables = {
+  reviewedTransactionSources: defineTable({
+    ...createdTransaction.fields,
+    ownerId: v.id('profiles'),
+    jobId: v.id('updateJobs'),
+  })
+    .index('by_ownerId_and_sourceId', ['ownerId', 'sourceId'])
+    .index('by_transactionId', ['transactionId']),
   updateEvidence: defineTable({
     ownerId: v.id('profiles'),
     title: v.string(),
@@ -92,6 +115,7 @@ export const updateTables = {
       }),
     ),
     portfolioReceipt: v.optional(v.array(portfolioRestore)),
+    createdTransactions: v.optional(v.array(createdTransaction)),
     createdLinks: v.optional(v.array(v.object({ id: v.id('transactionLinks'), revision: v.string() }))),
     restoreSplits: v.array(v.object({ transactionId: v.id('transactions'), parts: v.array(splitPart) })),
     afterJson: v.optional(v.string()),

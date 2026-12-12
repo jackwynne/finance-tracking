@@ -78,8 +78,159 @@ async function fixture() {
     questions: [],
     sources: ['bank export'],
   };
-  return { t, owner, other, ids, proposal };
+  return { t, owner, other, ids, accountId, proposal };
 }
+
+test('reviewed additions create signed transactions once and undo removes them from the ledger', async () => {
+  const { owner, accountId, proposal } = await fixture();
+  const update = {
+    ...proposal,
+    title: 'Record a receipt and income',
+    groups: [
+      {
+        kind: 'newTransactions' as const,
+        reason: 'From the receipts',
+        entries: [
+          {
+            sourceId: 'receipt:22',
+            accountId,
+            postedDate: '2026-10-10',
+            description: 'Groceries',
+            amountMinor: '-3850',
+          },
+          { sourceId: 'payslip:45', accountId, postedDate: '2026-10-10', description: 'Pay', amountMinor: '123400' },
+        ],
+      },
+    ],
+  };
+  const jobId = await owner.mutation(api.updates.stageJson, { documentJson: JSON.stringify(update) });
+  expect(await owner.mutation(api.updates.stage, update)).toBe(jobId);
+  const staged = await owner.query(api.updates.preview, { jobId });
+  expect(staged).toMatchObject({ stale: false, status: 'staged' });
+  expect(await owner.run((ctx) => ctx.db.query('reviewedTransactionSources').take(3))).toHaveLength(0);
+  const change = { jobId, previewHash: staged.previewHash };
+  await owner.mutation(api.updates.apply, change);
+  await owner.mutation(api.updates.apply, change);
+  const page = { paginationOpts: { numItems: 50, cursor: null } };
+  const transactions = (await owner.query(api.updates.exportPage, page)).page.filter(
+    (row) => row.origin === 'assistant',
+  );
+  expect(transactions).toHaveLength(2);
+  expect(transactions).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        amountMinor: '-3850',
+        reportingTreatment: 'expense',
+        currency: 'NZD',
+        sourceId: 'receipt:22',
+      }),
+      expect.objectContaining({
+        amountMinor: '123400',
+        reportingTreatment: 'income',
+        currency: 'NZD',
+        sourceId: 'payslip:45',
+      }),
+    ]),
+  );
+  expect((await owner.query(api.updates.prepareUndo, { jobId })).createdTransactions).toHaveLength(2);
+  await owner.mutation(api.updates.undo, change);
+  await owner.mutation(api.updates.undo, change);
+  expect((await owner.query(api.finance.listTransactions, page)).page).toHaveLength(2);
+  await expect(owner.mutation(api.updates.stage, { ...update, clientKey: 'another-job' })).rejects.toThrow(
+    'already used',
+  );
+});
+
+test('stage cash entries validates account ownership and inputs and detects an intervening claim', async () => {
+  const { owner, other, accountId } = await fixture();
+  const foreignAccount = await other.mutation(api.finance.createAccount, {
+    name: 'Other cash',
+    type: 'cash',
+    currency: 'AUD',
+    mask: '',
+  });
+  const entry = {
+    sourceId: 'receipt:same',
+    accountId,
+    postedDate: '2026-10-10',
+    description: 'Taxi',
+    amountMinor: '-4000',
+  };
+  const args = { clientKey: 'one', title: 'Record a receipt', reason: 'From the receipt', entries: [entry] };
+  await expect(
+    owner.mutation(api.updates.stageCashEntries, {
+      ...args,
+      entries: [{ ...entry, accountId: foreignAccount }],
+    }),
+  ).rejects.toThrow('not found');
+  await expect(
+    owner.mutation(api.updates.stageCashEntries, {
+      ...args,
+      entries: [{ ...entry, postedDate: '2026-02-31' }],
+    }),
+  ).rejects.toThrow('date');
+  await expect(
+    owner.mutation(api.updates.stageCashEntries, {
+      ...args,
+      entries: [{ ...entry, amountMinor: '4.00' }],
+    }),
+  ).rejects.toThrow('minor units');
+  await expect(
+    owner.mutation(api.updates.stageCashEntries, {
+      ...args,
+      entries: [entry, entry],
+    }),
+  ).rejects.toThrow('more than once');
+  const jobId = await owner.mutation(api.updates.stageCashEntries, args);
+  const otherJobId = await owner.mutation(api.updates.stageCashEntries, { ...args, clientKey: 'another' });
+  const first = await owner.query(api.updates.preview, { jobId });
+  const second = await owner.query(api.updates.preview, { jobId: otherJobId });
+  await owner.mutation(api.updates.apply, { jobId, previewHash: first.previewHash });
+  expect((await owner.query(api.updates.preview, { jobId: otherJobId })).stale).toBe(true);
+  await expect(
+    owner.mutation(api.updates.apply, { jobId: otherJobId, previewHash: second.previewHash }),
+  ).rejects.toThrow('already used');
+  const otherOwnerJob = await other.mutation(api.updates.stageCashEntries, {
+    ...args,
+    entries: [{ ...entry, accountId: foreignAccount }],
+  });
+  expect((await other.query(api.updates.preview, { jobId: otherOwnerJob })).stale).toBe(false);
+});
+
+test('applying an addition checks the reviewed account, and undo protects later record references', async () => {
+  const { owner, ids, accountId, proposal } = await fixture();
+  const entry = {
+    sourceId: 'receipt:linked',
+    accountId,
+    postedDate: '2026-10-10',
+    description: 'Taxi',
+    amountMinor: '-4000',
+  };
+  const args = { clientKey: 'one', title: 'Record a receipt', reason: 'From the receipt', entries: [entry] };
+  const jobId = await owner.mutation(api.updates.stageCashEntries, args);
+  const { previewHash } = await owner.query(api.updates.preview, { jobId });
+  await owner.run((ctx) => ctx.db.patch('accounts', accountId, { name: 'Renamed' }));
+  expect((await owner.query(api.updates.preview, { jobId })).stale).toBe(true);
+  await expect(owner.mutation(api.updates.apply, { jobId, previewHash })).rejects.toThrow('stale');
+  await owner.run((ctx) => ctx.db.patch('accounts', accountId, { name: 'ANZ' }));
+  await owner.mutation(api.updates.apply, { jobId, previewHash });
+  const added = (await owner.query(api.updates.get, { jobId })).createdTransactions?.[0];
+  if (!added) throw new Error('Missing created transaction receipt.');
+  await owner.run((ctx) =>
+    ctx.db.insert('transactionLinks', {
+      ownerId: proposal.ownerId,
+      type: 'refund',
+      fromTransactionId: added.transactionId,
+      toTransactionId: ids[1],
+      status: 'confirmed',
+      confidence: 1,
+      createdBy: 'user',
+    }),
+  );
+  await expect(owner.query(api.updates.prepareUndo, { jobId })).rejects.toThrow('link');
+  await expect(owner.mutation(api.updates.undo, { jobId, previewHash })).rejects.toThrow('link');
+  expect(await owner.run((ctx) => ctx.db.get('transactions', added.transactionId))).toMatchObject({ voided: false });
+});
 test('staging and applying retries are idempotent and undo restores before state', async () => {
   const { owner, ids, proposal } = await fixture();
   const jobId = await owner.mutation(api.updates.stageJson, { documentJson: JSON.stringify(proposal) });

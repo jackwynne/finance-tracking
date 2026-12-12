@@ -513,6 +513,11 @@ function BankCorrection({ row }: { row: Doc<'akahuEvidence'> & { existingTransac
         Accepting updates this transaction's date and amount. Existing splits and confirmed transfer or refund links
         block the correction until reviewed.
       </p>
+      {(row.existingTransaction?.origin === 'manual' || row.existingTransaction?.origin === 'assistant') && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          If the correction switches an expense to income or income to an expense, choose a new category afterward.
+        </p>
+      )}
       {confirmed ? (
         <div className="mt-3 flex flex-wrap gap-2">
           <Button
@@ -549,6 +554,8 @@ function MissingBankRecord({
   const remove = useMutation(api.akahu.resolveMissing);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const keepRecordedEntry =
+    row.existingTransaction?.origin === 'manual' || row.existingTransaction?.origin === 'assistant';
   return (
     <div className="rounded-lg border p-3">
       <h4 className="text-sm font-medium">Bank record no longer returned</h4>
@@ -564,8 +571,9 @@ function MissingBankRecord({
       {confirmed ? (
         <div className="mt-3 space-y-2">
           <p className="text-sm">
-            Remove this accepted bank transaction from reporting? Other active evidence, existing splits and confirmed
-            links block removal.
+            {keepRecordedEntry
+              ? 'Remove the bank record? Your recorded transaction will stay in your activity and reports.'
+              : 'Remove this transaction from reports? Other active evidence, splits and confirmed links block removal.'}
           </p>
           <div className="flex flex-wrap gap-2">
             <Button
@@ -576,7 +584,11 @@ function MissingBankRecord({
                 setBusy(true);
                 void remove({ evidenceId: row._id })
                   .then(() =>
-                    toast.success('Missing bank transaction removed from reporting. Its audit evidence is retained.'),
+                    toast.success(
+                      keepRecordedEntry
+                        ? 'Bank record removed. Your transaction is still recorded.'
+                        : 'Missing bank transaction removed from reports.',
+                    ),
                   )
                   .catch(showError)
                   .finally(() => setBusy(false));
@@ -591,7 +603,7 @@ function MissingBankRecord({
         </div>
       ) : (
         <Button size="sm" variant="outline" className="mt-3" onClick={() => setConfirmed(true)}>
-          Review removal of missing transaction
+          {keepRecordedEntry ? 'Review removal of bank record' : 'Review removal of missing transaction'}
         </Button>
       )}
     </div>
