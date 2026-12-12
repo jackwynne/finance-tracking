@@ -27,6 +27,7 @@
     "@base-ui/react": "^1.9.0",
     "@convex-dev/react-query": "^0.1.0",
     "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource-variable/fraunces": "^5.3.1",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@shadcn/react": "^0.3.1",
     "@tabler/icons-react": "^3.56.0",

@@ -22,9 +22,9 @@ export type FlowMonths = FunctionReturnType<typeof api.spending.cashFlowTrend>;
 type Report = { wealth: WealthMonths; flow: FlowMonths; currency: 'AUD' | 'NZD'; sample?: boolean };
 const monthName = (to: string) => new Date(to).toLocaleString('en-AU', { timeZone: 'UTC', month: 'short' });
 const compact = new Intl.NumberFormat('en-AU', { notation: 'compact', maximumFractionDigits: 2 });
-const axis = { axisLine: false, tickLine: false, tick: { fill: '#617589', fontSize: 12 }, tickMargin: 9 };
+const axis = { axisLine: false, tickLine: false, tick: { fill: '#5d6f63', fontSize: 12 }, tickMargin: 9 };
 const chartMargin = { top: 10, left: 0, right: 15, bottom: 5 };
-const colors = { income: '#078778', expense: '#6578d6', retirement: '#d7a249', debt: '#cb6258' };
+const colors = { income: '#20634e', expense: '#c85f35', retirement: '#bb8a30', debt: '#944350' };
 
 function Details({
   to,
@@ -48,7 +48,7 @@ function Details({
 }
 
 function Hint({ children }: { children: ReactNode }) {
-  return <div className="space-y-1 rounded-lg bg-[#142b40] px-3 py-2 text-sm text-white shadow-md">{children}</div>;
+  return <div className="space-y-1 rounded-lg bg-[#143d32] px-3 py-2 text-sm text-white shadow-md">{children}</div>;
 }
 
 function WealthChart({ rows, format }: { rows: WealthMonths; format: (value: number) => string }) {
@@ -64,15 +64,15 @@ function WealthChart({ rows, format }: { rows: WealthMonths; format: (value: num
   const padding = Math.max(0, (minimumSpan - (high - low)) / 2);
 
   return (
-    <ResponsiveContainer width="100%" height={206} minWidth={0}>
+    <ResponsiveContainer width="100%" height={225} minWidth={0}>
       <AreaChart data={points} margin={chartMargin} title="Recorded net worth by month">
         <defs>
           <linearGradient id="wealth-fill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#18b69e" stopOpacity={0.26} />
-            <stop offset="100%" stopColor="#18b69e" stopOpacity={0.02} />
+            <stop offset="0%" stopColor="#458369" stopOpacity={0.26} />
+            <stop offset="100%" stopColor="#458369" stopOpacity={0.02} />
           </linearGradient>
         </defs>
-        <CartesianGrid vertical={false} stroke="#dce5eb" strokeDasharray="3 4" />
+        <CartesianGrid vertical={false} stroke="#d7ded2" strokeDasharray="3 4" />
         <XAxis {...axis} dataKey="to" tickFormatter={monthName} minTickGap={12} />
         <YAxis
           {...axis}
@@ -98,19 +98,19 @@ function WealthChart({ rows, format }: { rows: WealthMonths; format: (value: num
         />
         <Area
           dataKey="complete"
-          type="linear"
+          type="monotone"
           baseValue="dataMin"
           fill="url(#wealth-fill)"
           stroke={colors.income}
           strokeWidth={3}
           isAnimationActive={false}
-          dot={{ r: 3.5, fill: 'white', strokeWidth: 2 }}
+          dot={{ r: 3, fill: '#f9f8f2', strokeWidth: 2 }}
           activeDot={{ r: 5 }}
         />
 
         <Area
           dataKey="partial"
-          type="linear"
+          type="monotone"
           stroke="none"
           fill="none"
           isAnimationActive={false}
@@ -131,11 +131,11 @@ function FlowChart({ rows, format }: { rows: FlowMonths; format: (value: number)
   return (
     <ResponsiveContainer width="100%" height={210} minWidth={0}>
       <BarChart data={bars} margin={chartMargin} barGap={3} barCategoryGap="22%" title="Income and spending by month">
-        <CartesianGrid vertical={false} stroke="#dce5eb" strokeDasharray="3 4" />
+        <CartesianGrid vertical={false} stroke="#d7ded2" strokeDasharray="3 4" />
         <XAxis {...axis} dataKey="to" tickFormatter={monthName} minTickGap={12} />
         <YAxis {...axis} width="auto" tickCount={4} tickFormatter={(value) => compact.format(value)} />
         <Tooltip
-          cursor={{ fill: '#f1f6f7' }}
+          cursor={{ fill: '#e9eade' }}
           isAnimationActive={false}
           content={({ label }) => {
             const bar = bars.find((item) => item.to === label);
@@ -150,18 +150,14 @@ function FlowChart({ rows, format }: { rows: FlowMonths; format: (value: number)
             );
           }}
         />
-        <Bar dataKey="income" fill={colors.income} radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false} />
-        <Bar dataKey="spending" fill={colors.expense} radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false} />
+        <Bar dataKey="income" fill={colors.income} radius={[2, 2, 0, 0]} maxBarSize={24} isAnimationActive={false} />
+        <Bar dataKey="spending" fill={colors.expense} radius={[2, 2, 0, 0]} maxBarSize={24} isAnimationActive={false} />
       </BarChart>
     </ResponsiveContainer>
   );
 }
 
-const panel =
-  'grid min-w-0 overflow-hidden rounded-2xl border bg-card lg:grid-cols-[minmax(0,1.9fr)_minmax(320px,1fr)]';
-const left = 'min-w-0 p-5 sm:p-7';
-const right = 'min-w-0 border-t p-5 sm:p-7 lg:border-t-0 lg:border-l';
-const title = 'text-lg font-semibold tracking-[-.025em]';
+const title = 'font-heading text-[1.55rem] leading-tight font-[480] tracking-[-.035em]';
 const caption = 'text-[13px] leading-5 text-muted-foreground';
 
 export function Overview({ wealth, flow, currency, sample = false }: Report) {
@@ -203,139 +199,169 @@ export function Overview({ wealth, flow, currency, sample = false }: Report) {
   const incomplete = observations.some((item) => item.unknown > 0 || item.duplicate) || latest.unknown > 0;
   const month = new Date(current.to).toLocaleString('en-AU', { month: 'long', timeZone: 'UTC' });
   return (
-    <div className="space-y-5">
-      <section className={panel} aria-label="Wealth">
-        <div className={left}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className={title}>
-              Net worth <span className="ml-1 text-xs font-medium text-muted-foreground">{currency}</span>
+    <div>
+      <section id="wealth" aria-label="Wealth">
+        <div className="sound">
+          <div className="sound-copy">
+            {sample && (
+              <p className="mb-4 flex items-center gap-2 text-[13px] font-medium">
+                <span className="size-2 rounded-full bg-[#c85f35]" />
+                Sample data · October 2026
+              </p>
+            )}
+            <h2 className="text-lg font-medium tracking-tight">
+              Net worth <span className="ml-1 text-xs font-semibold tracking-wide">{currency}</span>
             </h2>
-            <div role="group" aria-label="Chart period" className="flex gap-1 rounded-lg bg-muted p-1">
-              {[3, 6, 12].map((count) => (
-                <button
-                  type="button"
-                  key={count}
-                  aria-pressed={span === count}
-                  aria-label={count + ' months'}
-                  onClick={() => setSpan(count)}
-                  className="rounded-md px-3 py-1 text-xs font-semibold text-muted-foreground aria-pressed:bg-white aria-pressed:text-primary aria-pressed:shadow-xs"
-                >
-                  {count}M
-                </button>
-              ))}
-            </div>
-          </div>
-          {latest.net !== null ? (
-            <>
-              <p className="mt-1 text-[clamp(1.7rem,4.3vw,2.75rem)] leading-tight font-semibold tracking-[-.05em]">
-                {format(Number(latest.net))}
-              </p>
-              {delta !== null ? (
-                <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
-                  <span
-                    className={
-                      delta < 0
-                        ? 'flex items-center font-semibold text-red-700'
-                        : 'flex items-center font-semibold text-primary'
-                    }
-                  >
-                    {delta < 0 ? (
-                      <IconArrowDownRight className="size-4" />
-                    ) : delta > 0 ? (
-                      <IconArrowUpRight className="size-4" />
-                    ) : null}
-                    {format(Math.abs(delta))}
-                  </span>
-                  <span className="text-muted-foreground">since {nzDate(first.to)}</span>
-                </div>
-              ) : (
-                <p className={caption}>
-                  {latest.unknown || latest.duplicate ? 'Partial total' : 'Recorded assets less debt'} through{' '}
-                  {nzDate(latest.to)}
+            {latest.net !== null ? (
+              <>
+                <p className="statement-value">
+                  {formatter
+                    .formatToParts(Number(latest.net))
+                    .map((part, index) =>
+                      part.type === 'decimal' || part.type === 'fraction' ? (
+                        <small key={index}>{part.value}</small>
+                      ) : (
+                        part.value
+                      ),
+                    )}
                 </p>
-              )}
-            </>
-          ) : (
-            <p className="mt-4 text-sm text-muted-foreground">No valuation for {nzDate(latest.to)}.</p>
-          )}
-          {observations.length === 1 && latest.net !== null ? (
-            <div className="mt-6 rounded-xl bg-muted p-5 text-sm">
-              <p className="mb-2 font-medium">First monthly valuation</p>
-              <p className="mb-3 text-muted-foreground">
-                Add a balance or holding from an earlier month to see how your net worth has changed.
-              </p>
-              <div className="flex flex-wrap gap-4">
-                <Details to="/accounts">Add balance</Details>
-                <Details to="/investments">Add shares</Details>
-              </div>
-            </div>
-          ) : observations.length ? (
-            <div className="mt-5">
-              <WealthChart rows={values} format={format} />
-            </div>
-          ) : (
-            <div className="flex min-h-48 flex-col items-start justify-center gap-3">
-              <IconWallet className="size-8 text-primary" />
-              <p className="max-w-sm">Add a dated balance or share holding to start tracking net worth.</p>
-              <div className="flex flex-wrap gap-5">
-                <Details to="/accounts">Add balance</Details>
-                <Details to="/investments">Add shares</Details>
-              </div>
-            </div>
-          )}
-          {incomplete && (
-            <p className="mt-2 text-sm text-amber-800">
-              {latest.duplicate ? 'Possible duplicate accounts affect totals. ' : ''}
-              {latest.unknown > 0
-                ? 'Missing a balance, price or exchange rate for ' + latest.unknown + ' records. '
-                : ''}
-              {observations.length > 1 ? 'Amber points show partial totals. ' : ''}Missing values are excluded.{' '}
-              <Details to="/exposure" search={search}>
-                Check wealth
-              </Details>
-            </p>
-          )}
-        </div>
-        <div className={right}>
-          <div className="flex items-center justify-between gap-2">
-            <h2 className={title}>Assets and debt</h2>
-            {!sample && (
-              <Details to="/exposure" search={search}>
-                Wealth
-              </Details>
+                {delta !== null ? (
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
+                    <span
+                      className={
+                        delta < 0
+                          ? 'flex items-center font-semibold text-red-700'
+                          : 'flex items-center font-semibold text-primary'
+                      }
+                    >
+                      {delta < 0 ? (
+                        <IconArrowDownRight className="size-4" />
+                      ) : delta > 0 ? (
+                        <IconArrowUpRight className="size-4" />
+                      ) : null}
+                      {format(Math.abs(delta))}
+                    </span>
+                    <span className="text-[#40574b]">since {nzDate(first.to)}</span>
+                  </div>
+                ) : (
+                  <p className={caption}>
+                    {latest.unknown || latest.duplicate ? 'Partial total' : 'Recorded assets less debt'} through{' '}
+                    {nzDate(latest.to)}
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="mt-4 text-sm text-[#40574b]">No valuation for {nzDate(latest.to)}.</p>
             )}
           </div>
-          <p className={caption}>Through {nzDate(latest.to)}</p>
-          {assets > 0 && (
-            <div className="mt-5 flex h-3 gap-1 overflow-hidden rounded-full" aria-hidden="true">
-              {breakdown
-                .filter((item) => item.value > 0)
-                .map((item) => (
-                  <div key={item.name} style={{ backgroundColor: item.color, flex: item.value / assets }} />
+        </div>
+        <div className="statement-row">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className={title}>Net worth history</h2>
+              <div
+                role="group"
+                aria-label="Chart period"
+                className="flex gap-1 rounded-full border bg-transparent p-0.5"
+              >
+                {[3, 6, 12].map((count) => (
+                  <button
+                    type="button"
+                    key={count}
+                    aria-pressed={span === count}
+                    aria-label={count + ' months'}
+                    onClick={() => setSpan(count)}
+                    className="rounded-full px-2.5 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-accent aria-pressed:bg-primary aria-pressed:text-white"
+                  >
+                    {count}M
+                  </button>
                 ))}
-            </div>
-          )}
-          <dl className="mt-3 divide-y">
-            {breakdown.map(({ name, value, icon: Icon, color }) => (
-              <div key={name} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
-                <dt className="flex items-center gap-2.5">
-                  <span className="grid size-8 place-items-center rounded-lg" style={{ backgroundColor: color + '14' }}>
-                    <Icon className="size-[19px]" style={{ color }} />
-                  </span>
-                  {name}
-                </dt>
-                <dd className="font-semibold">{latest.net === null ? 'Unavailable' : format(value)}</dd>
               </div>
-            ))}
-          </dl>
-          <p className={caption}>
-            {latest.oldest ? 'Oldest value ' + nzDate(latest.oldest) + '. ' : ''}Balances come from dated records.
-            Transactions update cash flow separately.
-          </p>
+            </div>
+            {observations.length === 1 && latest.net !== null ? (
+              <div className="mt-6 rounded-xl bg-muted p-5 text-sm">
+                <p className="mb-2 font-medium">First monthly valuation</p>
+                <p className="mb-3 text-muted-foreground">
+                  Add a balance or holding from an earlier month to see how your net worth has changed.
+                </p>
+                <div className="flex flex-wrap gap-4">
+                  <Details to="/accounts">Add balance</Details>
+                  <Details to="/investments">Add shares</Details>
+                </div>
+              </div>
+            ) : observations.length ? (
+              <div className="mt-5">
+                <WealthChart rows={values} format={format} />
+              </div>
+            ) : (
+              <div className="flex min-h-48 flex-col items-start justify-center gap-3">
+                <IconWallet className="size-8 text-primary" />
+                <p className="max-w-sm">Add a dated balance or share holding to start tracking net worth.</p>
+                <div className="flex flex-wrap gap-5">
+                  <Details to="/accounts">Add balance</Details>
+                  <Details to="/investments">Add shares</Details>
+                </div>
+              </div>
+            )}
+            {incomplete && (
+              <p className="mt-2 text-sm text-amber-800">
+                {latest.duplicate ? 'Possible duplicate accounts affect totals. ' : ''}
+                {latest.unknown > 0
+                  ? 'Missing a balance, price or exchange rate for ' + latest.unknown + ' records. '
+                  : ''}
+                {observations.length > 1 ? 'Amber points show partial totals. ' : ''}Missing values are excluded.{' '}
+                <Details to="/exposure" search={search}>
+                  Check wealth
+                </Details>
+              </p>
+            )}
+          </div>
+          <div className="statement-aside">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className={title}>Assets and debt</h2>
+              {!sample && (
+                <Details to="/exposure" search={search}>
+                  Wealth
+                </Details>
+              )}
+            </div>
+            <p className={caption}>Through {nzDate(latest.to)}</p>
+            {assets > 0 && (
+              <div className="mt-5 flex h-2.5 gap-0.5 overflow-hidden rounded-sm" aria-hidden="true">
+                {breakdown
+                  .filter((item) => item.value > 0)
+                  .map((item) => (
+                    <div key={item.name} style={{ backgroundColor: item.color, flex: item.value / assets }} />
+                  ))}
+              </div>
+            )}
+            <dl className="mt-3 divide-y">
+              {breakdown.map(({ name, value, icon: Icon, color }) => (
+                <div key={name} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
+                  <dt className="flex items-center gap-2.5">
+                    <span
+                      className="grid size-8 place-items-center rounded-full"
+                      style={{ backgroundColor: color + '14' }}
+                    >
+                      <Icon className="size-[19px]" style={{ color }} />
+                    </span>
+                    {name}
+                  </dt>
+                  <dd className="font-semibold">{latest.net === null ? 'Unavailable' : format(value)}</dd>
+                </div>
+              ))}
+            </dl>
+            {!sample && (
+              <p className={caption}>
+                {latest.oldest ? 'Oldest value ' + nzDate(latest.oldest) + '. ' : ''}Balances come from dated records.
+                Transactions update cash flow separately.
+              </p>
+            )}
+          </div>
         </div>
       </section>
-      <section className={panel} aria-label="Monthly cash flow">
-        <div className={left}>
+      <section id="cash-flow" className="statement-row" aria-label="Monthly cash flow">
+        <div className="min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className={title}>{month} cash flow</h2>
             {!sample && (
@@ -350,14 +376,14 @@ export function Overview({ wealth, flow, currency, sample = false }: Report) {
                 {[
                   { label: 'Income', value: current.incomeMinor, color: colors.income },
                   { label: 'Spending', value: current.spendingMinor, color: colors.expense },
-                  { label: 'Income less spending', value: current.incomeMinor - current.spendingMinor, color: null },
+                  { label: 'Net cash flow', value: current.incomeMinor - current.spendingMinor, color: null },
                 ].map((item) => (
                   <div key={item.label}>
                     <dt className="flex items-center gap-2 text-[13px] text-muted-foreground">
                       {item.color && <span className="size-2.5 rounded-[3px]" style={{ background: item.color }} />}
                       {item.label}
                     </dt>
-                    <dd className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">
+                    <dd className="mt-1 font-heading text-xl font-medium tracking-tight sm:text-[1.7rem]">
                       {hasCurrent
                         ? format(Number(item.value) / 100)
                         : current.hasRecords
@@ -398,7 +424,7 @@ export function Overview({ wealth, flow, currency, sample = false }: Report) {
             </p>
           )}
         </div>
-        <div className={right}>
+        <div className="statement-aside">
           <h2 className={title}>{month} spending</h2>
           <p className={caption}>By category, after refunds</p>
           {!categories.length && (
@@ -427,8 +453,8 @@ export function Overview({ wealth, flow, currency, sample = false }: Report) {
           </dl>
         </div>
       </section>
-      <details className="rounded-xl border bg-card px-5 py-4 text-sm">
-        <summary className="font-semibold">Monthly figures in {currency}</summary>
+      <details id="figures" className="group py-5 text-sm">
+        <summary className="font-heading text-xl font-medium tracking-tight">Monthly figures in {currency}</summary>
         <div className="mt-4 overflow-x-auto">
           <table className="w-full text-right whitespace-nowrap">
             <thead>

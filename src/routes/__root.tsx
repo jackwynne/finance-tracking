@@ -9,6 +9,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 
 import appCssUrl from '../app.css?url';
 import dmSansCssUrl from '@fontsource-variable/dm-sans/index.css?url';
+import frauncesCssUrl from '@fontsource-variable/fraunces/index.css?url';
 
 export const Route = createRootRouteWithContext<{
   queryClient: QueryClient;
@@ -31,6 +32,7 @@ export const Route = createRootRouteWithContext<{
     links: [
       { rel: 'stylesheet', href: appCssUrl },
       { rel: 'stylesheet', href: dmSansCssUrl },
+      { rel: 'stylesheet', href: frauncesCssUrl },
       { rel: 'icon', href: '/koru.svg' },
     ],
   }),

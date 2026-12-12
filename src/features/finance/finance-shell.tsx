@@ -57,7 +57,7 @@ export function FinanceShell({ userName }: { userName: string }) {
 
   if (!profile) {
     return (
-      <div className="grid min-h-screen place-items-center bg-[#f4f7fa]">
+      <div className="grid min-h-screen place-items-center">
         {failure ? (
           <div role="alert" className="space-y-3 text-sm">
             <p>{failure}</p>
@@ -74,13 +74,13 @@ export function FinanceShell({ userName }: { userName: string }) {
   }
 
   return (
-    <div className="min-h-screen bg-[#f4f7fa]">
-      <header className="border-b bg-background">
+    <div className="min-h-screen">
+      <header className="koru-mast">
         <div className="mx-auto flex h-16 max-w-[1344px] items-center justify-between gap-5 px-4 sm:px-8 lg:h-[74px] lg:px-12">
           <Link to="/dashboard" aria-label="Koru overview" className="flex">
             <Brand />
           </Link>
-          <nav aria-label="Main" className="hidden h-full items-stretch gap-6 lg:flex xl:gap-9">
+          <nav aria-label="Main" className="hidden h-full items-stretch gap-6 lg:flex xl:gap-8">
             {navigation.map(({ to, label }) => (
               <Link
                 key={to}
@@ -126,7 +126,7 @@ export function FinanceShell({ userName }: { userName: string }) {
             <DropdownMenu>
               <DropdownMenuTrigger
                 aria-label="Profile menu"
-                className="grid size-9 place-items-center rounded-full bg-[#dfeeea] text-sm font-bold text-primary"
+                className="grid size-9 place-items-center rounded-full bg-[#e2e9d9] text-sm font-bold text-primary"
               >
                 {userName.slice(0, 1).toUpperCase()}
               </DropdownMenuTrigger>

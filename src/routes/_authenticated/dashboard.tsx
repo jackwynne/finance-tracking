@@ -27,8 +27,8 @@ function Dashboard() {
   const flow = useQuery(api.spending.cashFlowTrend, { through, currency });
   return (
     <>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-3xl font-semibold tracking-tight">Overview</h1>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
+        <h1 className="font-heading text-3xl font-medium tracking-tight">Overview</h1>
         <div className="flex flex-wrap items-center gap-2">
           <input
             type="month"
